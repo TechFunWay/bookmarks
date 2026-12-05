@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  bookmarks:
+    image: techfunways/bookmarks:latest
+    container_name: bookmarks
+    restart: unless-stopped
+    ports:
+      - "8901:8901"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TZ=Asia/Shanghai
+    command: ["/app/bookmarks", "-deviceType=docker"]
+    labels:
+      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8901"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - bookmarks-network
+
+  # 自动更新（可选，默认关闭）：在 .env 中设置 COMPOSE_PROFILES=auto-update 后启用。
+  # 注意：挂载 docker.sock 等于把 Docker 宿主机的 root 级控制权交给 Watchtower。
+  watchtower:
+    image: nickfedor/watchtower:latest
+    container_name: bookmarks-watchtower
+    restart: unless-stopped
+    profiles: ["auto-update"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - WATCHTOWER_CLEANUP=${WATCHTOWER_CLEANUP:-true}
+      - WATCHTOWER_POLL_INTERVAL=${WATCHTOWER_POLL_INTERVAL:-86400}
+      - WATCHTOWER_SCOPE=bookmarks-auto-update
+    labels:
+      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update
+    networks:
+      - bookmarks-network
+
+networks:
+  bookmarks-network:
+    driver: bridge

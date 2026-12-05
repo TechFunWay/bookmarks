@@ -75,7 +75,7 @@
       </h1>
       <p class="text-sm sm:text-base text-white/80 mb-8 max-w-md mx-auto font-medium">精选网址资源，一键直达</p>
       <div class="max-w-xl mx-auto flex bg-white/15 backdrop-blur-xl rounded-2xl overflow-hidden border border-white/25 shadow-2xl shadow-black/20 ring-1 ring-white/10">
-        <input type="text" v-model="searchQuery" @input="debouncedSearch" placeholder="搜索书签标题或网址..."
+        <input type="text" v-model="searchQuery" @input="debouncedSearch" placeholder="搜索标题、网址或备注..."
           class="flex-1 px-5 py-3.5 sm:px-6 sm:py-4 bg-transparent border-none outline-none text-white text-sm sm:text-base font-medium placeholder:text-white/50" />
         <button @click="doSearch" class="px-6 sm:px-8 bg-white/25 text-white font-semibold text-sm sm:text-base hover:bg-white/35 transition-all duration-200 border-l border-white/15">🔍 搜索</button>
       </div>
@@ -134,7 +134,7 @@
         <div class="pv-card-grid grid gap-3 lg:gap-4" :style="{'grid-template-columns': 'repeat(auto-fill, minmax(' + (110 * itemSize) + 'px, 1fr))'}">
           <a v-for="(bm, idx) in section.bookmarks" :key="bm.id"
             :href="bm.url" target="_blank" rel="noopener noreferrer"
-            :title="bm.title + (bm.remark ? ' - ' + bm.remark : '')"
+            :title="bm.title"
             class="group relative flex flex-col items-center bg-white dark:bg-[#1a1a22] border border-slate-100 dark:border-white/5 rounded-2xl shadow-sm hover:shadow-xl hover:shadow-indigo-500/8 dark:hover:shadow-indigo-500/5 hover:border-indigo-200/50 dark:hover:border-indigo-500/20 hover:-translate-y-1 transition-all duration-300 overflow-hidden"
             :style="{'padding': (itemSize*16)+'px '+(itemSize*10)+'px '+(itemSize*14)+'px', 'gap': (itemSize*10)+'px', 'border-radius': (itemSize*16)+'px', animationDelay: (idx*0.03)+'s'}">
             <!-- Top gradient bar -->

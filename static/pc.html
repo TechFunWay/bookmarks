@@ -11,6 +11,8 @@
   <script src="/js/md5.js"></script>
   <script src="/js/icon-file.js"></script>
   <script src="/vue.global.prod.js"></script>
+  <script src="/js/support-storage.js"></script>
+  <script src="/js/bookmark-html.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body style="background: url(/img/background.jpg); background-size: cover;">
@@ -79,11 +81,11 @@
         </button>
         <button class="tertiary" @click="exportEdgeBookmarks">
             <span>🌐</span>
-            <span>导出Edge</span>
+            <span>导出 HTML</span>
         </button>
         <button class="tertiary" @click="showEdgeImportDialog">
           <span>🔄</span>
-          <span>导入Edge</span>
+          <span>导入 HTML</span>
         </button>
         <button class="tertiary" @click="showUpdateMetadataDialog">
           <span>🔄</span>
@@ -124,7 +126,7 @@
                 <button class="dropdown-item" @click="guestDropdownVisible=false; openExtensionModal()">
                   <span class="dropdown-icon">🧩</span><span>下载插件</span>
                 </button>
-                <button class="dropdown-item" @click="guestDropdownVisible=false; supportModal.visible = true">
+                <button class="dropdown-item" @click="guestDropdownVisible=false; openSupport()">
                   <span class="dropdown-icon">❤️</span><span>支持项目</span>
                 </button>
                 <div class="dropdown-divider"></div>
@@ -164,7 +166,7 @@
                 <span class="dropdown-icon">🧩</span>
                 <span>下载插件</span>
               </button>
-              <button class="dropdown-item" @click="supportModal.visible = true; userDropdownVisible = false">
+              <button class="dropdown-item" @click="openSupport(); userDropdownVisible = false">
                 <span class="dropdown-icon">❤️</span>
                 <span>支持</span>
               </button>
@@ -242,7 +244,7 @@
             <div class="search-container">
               <div class="search-input-wrapper">
                 <span class="search-icon">🔍</span>
-                <input type="text" @input="handleSearchInput" @keyup.enter="handleSearch" class="search-input" placeholder="搜索网址标题或URL..." v-model="searchQuery" />
+                <input type="text" @input="handleSearchInput" @keyup.enter="handleSearch" class="search-input" placeholder="搜索标题、网址或备注..." v-model="searchQuery" />
                 <button id="clear-search-btn" class="clear-search-btn" v-if="clearSearchBtnVisible" @click="clearSearch">
                   ✕
                 </button>
@@ -542,10 +544,19 @@
         <div class="modal-subtitle">
           <button type="button" class="folder-select-btn" @click="showFolderSelector">
             <span class="action-icon">📁</span>
-            <span>{{ modal.parentId ? getFolderPath(modal.parentId) : '选择文件夹' }}</span>
+            <span>{{ modal.parentId ? getFolderPath(modal.parentId) : '根目录' }}</span>
           </button>
         </div>
         <form @submit.prevent="submitModal">
+          <div class="form-group" v-if="modal.type === 'add-bookmark'">
+            <label>添加位置</label>
+            <select v-model="modal.beforeId" style="width:100%;padding:8px;border:1px solid var(--border-color, #ddd);border-radius:4px;font-size:13px;background:var(--input-bg,#fff);color:var(--text-color,#333);">
+              <option :value="null">添加到末尾</option>
+              <option v-for="(item, index) in modalSiblings" :key="item.id" :value="item.id">
+                第 {{ index + 1 }} 项前：{{ item.title }}{{ item.type === 'folder' ? '（文件夹）' : '' }}
+              </option>
+            </select>
+          </div>
           <div class="form-group" v-if="modal.type.includes('bookmark')">
             <label>网址</label>
             <div class="url-input">
@@ -817,11 +828,11 @@
     </div>
   </transition>
 
-  <!-- Edge导入选项模态框 -->
+  <!-- 浏览器 HTML 导入选项模态框 -->
   <transition name="fade">
     <div v-if="edgeImportDialog.visible" class="modal-backdrop">
       <div class="modal">
-        <h3 class="modal-title">导入Edge书签</h3>
+        <h3 class="modal-title">导入浏览器 HTML 书签</h3>
         <div class="modal-subtitle">
           <button type="button" class="folder-select-btn" @click="showEdgeFolderSelector">
             <span class="action-icon">📁</span>
@@ -829,7 +840,7 @@
           </button>
         </div>
         <div class="form-group">
-          <p>请选择Edge书签导入方式：</p>
+          <p>请选择 HTML 书签导入方式：</p>
           <div class="import-options">
             <div class="import-option">
               <input type="radio" id="edge-import-merge" v-model="edgeImportMode" value="merge" />
@@ -838,7 +849,7 @@
                   <span class="option-icon">🔄</span>
                   <span class="option-text">合并</span>
                 </div>
-                <span class="option-description">保留现有书签，添加新导入的Edge书签</span>
+                <span class="option-description">保留现有书签，添加新导入的 HTML 书签</span>
               </label>
             </div>
             <div class="import-option">
@@ -848,14 +859,14 @@
                   <span class="option-icon">⚠️</span>
                   <span class="option-text">替换</span>
                 </div>
-                <span class="option-description">删除所有现有书签，使用导入的Edge数据</span>
+                <span class="option-description">删除所有现有书签，使用导入的 HTML 数据</span>
               </label>
             </div>
           </div>
         </div>
         <div class="modal-actions">
           <button type="button" class="primary" @click="handleEdgeFileUpload">
-            选择Edge HTML文件
+            选择 HTML 文件
           </button>
           <button type="button" class="secondary" @click="closeEdgeImportDialog">
             取消
@@ -865,7 +876,7 @@
     </div>
   </transition>
   
-  <!-- Edge导入文件夹选择模态框 -->
+  <!-- HTML 导入文件夹选择模态框 -->
   <transition name="fade">
     <div v-if="edgeFolderSelectorVisible" class="modal-backdrop">
       <div class="modal">
@@ -950,16 +961,16 @@
   
   <!-- 隐藏的文件输入 -->
   <input type="file" id="import-file-input" ref="importFileInput" accept=".json" style="display: none" @change="importBookmarks" />
-  <!-- Edge导入隐藏的文件输入 -->
-  <input type="file" id="edge-import-file-input" ref="edgeImportFileInput" accept=".html" style="display: none" @change="importEdgeBookmarks" />
+  <!-- HTML 导入隐藏的文件输入 -->
+  <input type="file" id="edge-import-file-input" ref="edgeImportFileInput" accept=".html,.htm" style="display: none" @change="importEdgeBookmarks" />
   
-  <!-- Edge导入确认对话框 -->
+  <!-- HTML 导入确认对话框 -->
   <transition name="fade">
     <div v-if="edgeConfirmImportVisible" class="modal-backdrop">
       <div class="modal">
-        <h3 class="modal-title">确认导入Edge书签</h3>
+        <h3 class="modal-title">确认导入 HTML 书签</h3>
         <div class="form-group">
-          <p>您确定要导入选中的Edge书签吗？</p>
+          <p>您确定要导入选中的 HTML 书签吗？</p>
           <div class="import-summary">
             <div class="summary-item">
               <span class="summary-label">文件名称：</span>
@@ -1295,24 +1306,39 @@
           <p style="margin:0 0 12px;color:var(--text-secondary);font-size:14px;">
             安装插件后可将浏览器书签与本应用双向同步。
           </p>
-          <div style="display:flex;gap:10px;margin-bottom:16px;">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
             <a
               href="/downloads/edge-extension.zip"
               download
               class="primary"
               style="display:inline-flex;align-items:center;gap:6px;padding:8px 18px;border-radius:6px;text-decoration:none;font-size:14px;"
             >
-              <span>⬇️</span><span>下载插件包（.zip）</span>
+              <span>⬇️</span><span>Edge / Chrome 插件</span>
+            </a>
+            <a
+              href="/downloads/firefox-extension.zip"
+              download
+              class="secondary"
+              style="display:inline-flex;align-items:center;gap:6px;padding:8px 18px;border-radius:6px;text-decoration:none;font-size:14px;"
+            >
+              <span>⬇️</span><span>Firefox 插件</span>
             </a>
           </div>
           <div style="background:var(--bg-secondary,#f5f5f5);border-radius:8px;padding:14px 16px;font-size:13px;line-height:1.8;color:var(--text-primary);">
-            <b>安装步骤：</b>
+            <b>Edge / Chrome：</b>
             <ol style="margin:6px 0 0 16px;padding:0;">
               <li>下载并解压 <code>edge-extension.zip</code></li>
-              <li>打开 Edge 浏览器，访问 <code>edge://extensions/</code></li>
+              <li>打开 Edge 或 Chrome 的扩展管理页（Edge：<code>edge://extensions/</code>；Chrome：<code>chrome://extensions/</code>）</li>
               <li>开启右上角 <b>「开发者模式」</b></li>
               <li>点击 <b>「加载已解压的扩展」</b>，选择解压后的文件夹</li>
               <li>插件安装完成后，点击图标 → <b>「⚙️ 选项设置」</b> 配置服务器地址和 API Key</li>
+            </ol>
+            <b style="display:block;margin-top:10px;">Firefox 140+：</b>
+            <ol style="margin:6px 0 0 16px;padding:0;">
+              <li>下载并解压 <code>firefox-extension.zip</code></li>
+              <li>打开 <code>about:debugging#/runtime/this-firefox</code></li>
+              <li>点击 <b>「临时载入附加组件」</b>，选择解压目录里的 <code>manifest.json</code></li>
+              <li>临时插件在 Firefox 重启后会失效；正式永久安装需使用已签名版本</li>
             </ol>
           </div>
         </div>
@@ -1325,9 +1351,9 @@
 
   <!-- 支持弹窗：精简为一屏展示，与其他应用统一 -->
   <transition name="fade">
-    <div v-if="supportModal.visible" class="modal-backdrop" @click="supportModal.visible = false">
+    <div v-if="supportModal.visible" class="modal-backdrop" @click="closeSupport()">
       <div class="modal" @click.stop style="max-width:340px;text-align:center;">
-        <button class="support-close" @click="supportModal.visible = false">✕</button>
+        <button class="support-close" @click="closeSupport()">✕</button>
         <div class="support-content">
           <div class="support-title">☕ 请作者喝杯咖啡</div>
           <p style="font-size:13px;color:var(--text-color,#555);line-height:1.7;margin:8px 0 12px;">应用免费无广告、数据保存在本机。若对你有帮助，欢迎赞赏——<strong>金额随意，1 元也是心意</strong>。</p>
@@ -1335,7 +1361,7 @@
           <div style="font-size:11px;color:#999;margin-top:4px;">微信扫码赞赏</div>
           <p v-if="supportError" style="font-size:12px;color:#e5484d;margin:8px 0 0;">{{ supportError }}</p>
           <div style="display:flex;gap:10px;margin-top:14px;">
-            <button type="button" class="tertiary" style="flex:1;" @click="supportModal.visible = false">暂不支持</button>
+            <button type="button" class="tertiary" style="flex:1;" @click="closeSupport()">暂不支持</button>
             <button type="button" class="primary" style="flex:1;" :disabled="supportSending" @click="openAmountModal">{{ supportSending ? '发送中…' : '已支持' }}</button>
           </div>
         </div>

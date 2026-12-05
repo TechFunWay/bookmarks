@@ -1,0 +1,24 @@
+{
+    ".url": {
+        "techfunway.bookmarks.Application": {
+            "title": "网址收藏夹",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "http",
+            "port": "${wizard_app_port}",
+            "url": "/",
+            "allUsers": true
+        },
+        "techfunway.bookmarks.FnOSLogin": {
+            "title": "网址收藏夹飞牛登录",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "",
+            "gatewayPrefix": "/app/techfunway-bookmarks",
+            "gatewaySocket": "app.sock",
+            "url": "/app/techfunway-bookmarks",
+            "allUsers": true,
+            "noDisplay": true
+        }
+    }
+}

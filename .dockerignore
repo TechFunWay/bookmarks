@@ -1,0 +1,17 @@
+# docker build 的构建上下文只需要源码与 release 里的 linux 二进制
+.git
+tmp
+release/v*
+release/*.fpk
+release/bookmarks-*-darwin-*
+release/bookmarks-*-windows-*
+release/*.zip
+*.md
+!README.md
+design
+docs
+edge-extension
+scripts
+techfunway.bookmarks
+docker-compose*.yml
+.DS_Store

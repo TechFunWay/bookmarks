@@ -57,7 +57,7 @@ const (
 	nodeTypeBookmark = "bookmark"
 
 	// 应用版本
-	appVersion = "v3.4.0"
+	appVersion = "v3.5.0"
 
 	fnOSTicketTTL = 5 * time.Minute
 
@@ -582,6 +582,7 @@ func main() {
 		r.Post("/nodes/reorder", s.optionalAuthMiddleware(s.handleReorderNodes))
 		r.Post("/import", s.optionalAuthMiddleware(s.handleImport))
 		r.Post("/import-edge", s.optionalAuthMiddleware(s.handleEdgeImport))
+		r.Post("/import-html", s.optionalAuthMiddleware(s.handleEdgeImport))
 		r.Get("/config/system", s.handleGetSystemConfig)
 		r.Get("/config", s.optionalAuthMiddleware(s.handleGetConfig))
 		r.Post("/config", s.optionalAuthMiddleware(s.handleUpdateConfig))
@@ -1003,6 +1004,7 @@ type createBookmarkRequest struct {
 	URL        string  `json:"url"`
 	Title      *string `json:"title"`
 	ParentID   *int64  `json:"parent_id"`
+	BeforeID   *int64  `json:"before_id"`
 	FaviconURL *string `json:"favicon_url"`
 	Remark     string  `json:"remark"`
 	Visibility string  `json:"visibility"`
@@ -1052,9 +1054,9 @@ func (s *server) handleCreateBookmark(w http.ResponseWriter, r *http.Request) {
 	if visibility == "" {
 		visibility = "private"
 	}
-	newNode, err := s.insertNode(r.Context(), userID, nodeTypeBookmark, title, req.ParentID, &urlCopy, faviconPtr, req.Remark, visibility)
+	newNode, err := s.insertNodeBefore(r.Context(), userID, nodeTypeBookmark, title, req.ParentID, &urlCopy, faviconPtr, req.Remark, visibility, req.BeforeID)
 	if err != nil {
-		if errors.Is(err, ErrInvalidParent) || errors.Is(err, ErrDuplicateFolderName) || errors.Is(err, ErrDuplicateBookmark) {
+		if errors.Is(err, ErrInvalidParent) || errors.Is(err, ErrDuplicateFolderName) || errors.Is(err, ErrDuplicateBookmark) || errors.Is(err, ErrInvalidBeforeNode) {
 			respondError(w, http.StatusBadRequest, err)
 			return
 		}
@@ -1402,6 +1404,10 @@ func (s *server) handleImport(w http.ResponseWriter, r *http.Request) {
 	stats := &importStats{}
 	faviconQueue := []int64{}
 	if err = s.importNodes(tx, r.Context(), userID, req.Bookmarks, req.ParentID, req.Mode, stats, true, &faviconQueue, remarkMap); err != nil {
+		if errors.Is(err, ErrInvalidVisibility) {
+			respondError(w, http.StatusBadRequest, err)
+			return
+		}
 		respondError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -1421,14 +1427,14 @@ func (s *server) handleImport(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Edge导入请求结构
+// 浏览器 HTML 书签导入请求结构（Edge / Chrome / Firefox / Brave 等通用格式）
 type edgeImportRequest struct {
-	HTML     string `json:"html"`      // Edge导出的HTML内容
+	HTML     string `json:"html"`      // 浏览器导出的 HTML 内容
 	Mode     string `json:"mode"`      // merge 或 replace
 	ParentID *int64 `json:"parent_id"` // 导入到指定的父文件夹ID
 }
 
-// 解析Edge HTML书签并导入
+// 解析浏览器 HTML 书签并导入
 func (s *server) handleEdgeImport(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	var req edgeImportRequest
@@ -1444,7 +1450,7 @@ func (s *server) handleEdgeImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	nodes, err := parseEdgeHTML(req.HTML, s.iconPath)
+	nodes, err := parseBookmarkHTML(req.HTML, s.iconPath)
 	if err != nil {
 		Error("HTML解析失败: %v", err)
 		respondError(w, http.StatusInternalServerError, fmt.Errorf("failed to parse HTML: %w", err))
@@ -1528,6 +1534,10 @@ func (s *server) handleEdgeImport(w http.ResponseWriter, r *http.Request) {
 	Debug("开始导入节点，共%d个根节点，父文件夹ID=%v", len(nodes), req.ParentID)
 	faviconQueue := []int64{}
 	if err = s.importNodes(tx, r.Context(), userID, nodes, req.ParentID, req.Mode, stats, true, &faviconQueue, remarkMap); err != nil {
+		if errors.Is(err, ErrInvalidVisibility) {
+			respondError(w, http.StatusBadRequest, err)
+			return
+		}
 		Error("导入节点失败: %v", err)
 		respondError(w, http.StatusInternalServerError, err)
 		return
@@ -1550,7 +1560,7 @@ func (s *server) handleEdgeImport(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// 解析Edge导出的HTML书签
+// 浏览器 HTML 书签解析辅助函数
 // parseBoolFilter 解析布尔过滤参数
 func parseBoolFilter(s string) (int, bool) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
@@ -1576,7 +1586,14 @@ func parseUserSort(sort, order string) (string, string) {
 	return col, dir
 }
 
+// parseEdgeHTML 保留旧函数名，兼容已有测试和调用方。
 func parseEdgeHTML(htmlContent string, iconPath string) ([]*node, error) {
+	return parseBookmarkHTML(htmlContent, iconPath)
+}
+
+// parseBookmarkHTML 解析 Netscape Bookmark HTML。Edge、Chrome、Firefox、Brave
+// 等浏览器导出的文件都遵循这一结构，差异主要在额外属性，不影响主树解析。
+func parseBookmarkHTML(htmlContent string, iconPath string) ([]*node, error) {
 	// 解析HTML文档
 	doc, err := html.Parse(strings.NewReader(htmlContent))
 	if err != nil {
@@ -1610,6 +1627,7 @@ func parseEdgeHTML(htmlContent string, iconPath string) ([]*node, error) {
 	nodes := []*node{}
 	var parentStack []*node
 	var currentParent *node
+	var lastNode *node
 
 	// 计数器，用于调试
 	depth := 0
@@ -1629,6 +1647,7 @@ func parseEdgeHTML(htmlContent string, iconPath string) ([]*node, error) {
 
 				switch c.Data {
 				case "h3":
+					lastNode = nil
 					// 创建文件夹
 					folderName := extractText(c)
 					Debug("创建文件夹: 深度=%d, 名称=%s", depth, folderName)
@@ -1658,6 +1677,7 @@ func parseEdgeHTML(htmlContent string, iconPath string) ([]*node, error) {
 					// 将新文件夹压入栈，并设置为当前父文件夹
 					parentStack = append(parentStack, newFolder)
 					currentParent = newFolder
+					lastNode = newFolder
 					Debug("更新当前父文件夹: %s, 栈深度=%d", currentParent.Title, len(parentStack))
 				case "a":
 					// 创建书签
@@ -1677,6 +1697,10 @@ func parseEdgeHTML(htmlContent string, iconPath string) ([]*node, error) {
 						case "icon":
 							iconData = attr.Val
 							Debug("找到图标属性: %s, 值长度=%d", attr.Key, len(iconData))
+						case "icon_uri":
+							if iconData == "" {
+								iconData = attr.Val
+							}
 						}
 					}
 
@@ -1717,8 +1741,10 @@ func parseEdgeHTML(htmlContent string, iconPath string) ([]*node, error) {
 						nodes = append(nodes, bookmark)
 						Debug("添加根书签: %s", bookmark.Title)
 					}
+					lastNode = bookmark
 				case "dl":
 					// 进入文件夹层级，递归解析子节点
+					lastNode = nil
 					Debug("进入文件夹层级: 深度=%d", depth)
 					parseNodes(c)
 					// 解析完DL标签后，退出当前文件夹层级
@@ -1744,6 +1770,12 @@ func parseEdgeHTML(htmlContent string, iconPath string) ([]*node, error) {
 					// 解析DT标签内的内容
 					Debug("处理DT标签: 深度=%d", depth)
 					parseNodes(c)
+				case "dd":
+					// Netscape 格式用 DD 保存书签描述，作为自定义备注保留。
+					if lastNode != nil {
+						lastNode.Remark = extractText(c)
+						lastNode = nil
+					}
 				case "p":
 					// 忽略P标签
 					Debug("忽略P标签: 深度=%d", depth)
@@ -1884,10 +1916,14 @@ func (s *server) importNodes(tx *sql.Tx, ctx context.Context, userID int64, node
 				}
 				stats.Skipped++
 			} else {
+				visibility, err := normalizeVisibility(node.Visibility)
+				if err != nil {
+					return err
+				}
 				res, err := tx.ExecContext(ctx, `
-					INSERT INTO nodes (parent_id, type, title, position, user_id)
-					VALUES (?, ?, ?, ?, ?)
-				`, parentID, nodeTypeFolder, node.Title, pos, userID)
+					INSERT INTO nodes (parent_id, type, title, favicon_url, remark, visibility, position, user_id)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				`, parentID, nodeTypeFolder, node.Title, node.FaviconURL, node.Remark, visibility, pos, userID)
 				if err != nil {
 					return err
 				}
@@ -1934,18 +1970,22 @@ func (s *server) importNodes(tx *sql.Tx, ctx context.Context, userID int64, node
 					favicon = &tmp
 				}
 
-				// 从 remarkMap 里按 url 取回已有备注（replace 模式删除前保存）
-				remark := ""
-				if remarkMap != nil && node.URL != nil {
+				// 导入文件自带的备注优先；replace 模式下再用删除前保存的备注兜底。
+				remark := node.Remark
+				if remark == "" && remarkMap != nil && node.URL != nil {
 					if r, ok := remarkMap[*node.URL]; ok {
 						remark = r
 					}
 				}
+				visibility, err := normalizeVisibility(node.Visibility)
+				if err != nil {
+					return err
+				}
 
 				res, err := tx.ExecContext(ctx, `
-					INSERT INTO nodes (parent_id, type, title, url, favicon_url, remark, position, user_id)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-				`, parentID, nodeTypeBookmark, node.Title, node.URL, favicon, remark, pos, userID)
+					INSERT INTO nodes (parent_id, type, title, url, favicon_url, remark, visibility, position, user_id)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				`, parentID, nodeTypeBookmark, node.Title, node.URL, favicon, remark, visibility, pos, userID)
 				if err != nil {
 					return err
 				}
@@ -1970,7 +2010,19 @@ var (
 	ErrInvalidUpdate       = errors.New("无效的更新数据")
 	ErrDuplicateFolderName = errors.New("同一层级已存在同名文件夹")
 	ErrDuplicateBookmark   = errors.New("同一文件夹中已存在相同名称和网址的收藏")
+	ErrInvalidVisibility   = errors.New("visibility must be 'public' or 'private'")
+	ErrInvalidBeforeNode   = errors.New("指定位置的节点不存在或不属于当前文件夹")
 )
+
+func normalizeVisibility(value string) (string, error) {
+	if value == "" {
+		return "private", nil
+	}
+	if value != "public" && value != "private" {
+		return "", ErrInvalidVisibility
+	}
+	return value, nil
+}
 
 func (s *server) loadTree(ctx context.Context, userID int64) ([]*node, error) {
 	rows, err := s.db.QueryContext(ctx, `
@@ -2086,7 +2138,7 @@ func (s *server) loadTree(ctx context.Context, userID int64) ([]*node, error) {
 
 func (s *server) loadPublicTree(ctx context.Context) ([]*node, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, parent_id, user_id, type, title, url, favicon_url, remark, visibility, position, created_at, updated_at
+		SELECT id, parent_id, user_id, type, title, url, favicon_url, visibility, position, created_at, updated_at
 		FROM nodes
 		WHERE visibility = 'public'
 		ORDER BY parent_id, position, id
@@ -2104,7 +2156,6 @@ func (s *server) loadPublicTree(ctx context.Context) ([]*node, error) {
 		title      string
 		url        sql.NullString
 		faviconURL sql.NullString
-		remark     string
 		visibility string
 		position   int
 		createdAt  string
@@ -2114,7 +2165,7 @@ func (s *server) loadPublicTree(ctx context.Context) ([]*node, error) {
 	var rawNodes []rawNode
 	for rows.Next() {
 		var rn rawNode
-		if err := rows.Scan(&rn.id, &rn.parentID, &rn.userID, &rn.nodeType, &rn.title, &rn.url, &rn.faviconURL, &rn.remark, &rn.visibility, &rn.position, &rn.createdAt, &rn.updatedAt); err != nil {
+		if err := rows.Scan(&rn.id, &rn.parentID, &rn.userID, &rn.nodeType, &rn.title, &rn.url, &rn.faviconURL, &rn.visibility, &rn.position, &rn.createdAt, &rn.updatedAt); err != nil {
 			return nil, err
 		}
 		rawNodes = append(rawNodes, rn)
@@ -2134,7 +2185,6 @@ func (s *server) loadPublicTree(ctx context.Context) ([]*node, error) {
 			UserID:     rn.userID,
 			Type:       rn.nodeType,
 			Title:      rn.title,
-			Remark:     rn.remark,
 			Visibility: rn.visibility,
 			Position:   rn.position,
 			CreatedAt:  rn.createdAt,
@@ -2221,6 +2271,10 @@ func calculateBookmarkCounts(nodes []*node) {
 }
 
 func (s *server) insertNode(ctx context.Context, userID int64, nType, title string, parentID *int64, url, favicon *string, remark, visibility string) (*node, error) {
+	return s.insertNodeBefore(ctx, userID, nType, title, parentID, url, favicon, remark, visibility, nil)
+}
+
+func (s *server) insertNodeBefore(ctx context.Context, userID int64, nType, title string, parentID *int64, url, favicon *string, remark, visibility string, beforeID *int64) (*node, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -2255,15 +2309,9 @@ func (s *server) insertNode(ctx context.Context, userID int64, nType, title stri
 		}
 	}
 
-	var nextPos int
-	if parentID == nil {
-		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(position), -1) + 1 FROM nodes WHERE parent_id IS NULL AND user_id = ?", userID).Scan(&nextPos); err != nil {
-			return nil, err
-		}
-	} else {
-		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(position), -1) + 1 FROM nodes WHERE parent_id = ? AND user_id = ?", *parentID, userID).Scan(&nextPos); err != nil {
-			return nil, err
-		}
+	nextPos, err := resolveInsertPositionTx(ctx, tx, userID, parentID, beforeID)
+	if err != nil {
+		return nil, err
 	}
 
 	res, execErr := tx.ExecContext(ctx, `
@@ -2306,6 +2354,51 @@ func (s *server) insertNode(ctx context.Context, userID int64, nType, title stri
 		insertedNode.FaviconURL = &copyFav
 	}
 	return insertedNode, nil
+}
+
+func resolveInsertPositionTx(ctx context.Context, tx *sql.Tx, userID int64, parentID *int64, beforeID *int64) (int, error) {
+	if beforeID == nil {
+		if parentID == nil {
+			var nextPos int
+			if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(position), -1) + 1 FROM nodes WHERE parent_id IS NULL AND user_id = ?", userID).Scan(&nextPos); err != nil {
+				return 0, err
+			}
+			return nextPos, nil
+		}
+		var nextPos int
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(position), -1) + 1 FROM nodes WHERE parent_id = ? AND user_id = ?", *parentID, userID).Scan(&nextPos); err != nil {
+			return 0, err
+		}
+		return nextPos, nil
+	}
+
+	var targetParent sql.NullInt64
+	var targetPos int
+	err := tx.QueryRowContext(ctx, "SELECT parent_id, position FROM nodes WHERE id = ? AND user_id = ?", *beforeID, userID).Scan(&targetParent, &targetPos)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrInvalidBeforeNode
+	}
+	if err != nil {
+		return 0, err
+	}
+	if parentID == nil {
+		if targetParent.Valid {
+			return 0, ErrInvalidBeforeNode
+		}
+	} else if !targetParent.Valid || targetParent.Int64 != *parentID {
+		return 0, ErrInvalidBeforeNode
+	}
+
+	if parentID == nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE nodes SET position = position + 1 WHERE user_id = ? AND parent_id IS NULL AND position >= ?", userID, targetPos); err != nil {
+			return 0, err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, "UPDATE nodes SET position = position + 1 WHERE user_id = ? AND parent_id = ? AND position >= ?", userID, *parentID, targetPos); err != nil {
+			return 0, err
+		}
+	}
+	return targetPos, nil
 }
 
 func (s *server) updateNode(ctx context.Context, userID int64, id int64, req updateNodeRequest) error {

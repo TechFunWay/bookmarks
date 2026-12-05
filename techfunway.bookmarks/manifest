@@ -1,0 +1,35 @@
+appname               = techfunway.bookmarks
+version               = 3.5.0
+display_name          = 网址收藏夹
+platform              = x86
+source                = thirdparty
+maintainer            = 科技智趣坊
+maintainer_url        = https://github.com/TechFunWay/bookmarks
+distributor           = 科技智趣坊
+distributor_url       = http://techfunway.wycto.cn
+os_min_version        = 1.0.0
+ctl_stop              = true
+desktop_uidir         = ui
+desktop_applaunchname = techfunway.bookmarks.Application
+service_port          = 8901
+checkport             = false
+disable_authorization_path = false
+desc                  = """
+网址收藏夹是一款轻量的自托管书签管理应用，数据保存在本地，适合在飞牛 NAS 上集中整理和访问常用网址。
+
+主要功能：
+1. 书签与文件夹管理：新增、编辑、批量操作、拖拽排序、搜索及网址有效性检测
+2. 自动补全信息：添加网址后自动获取网站标题和图标
+3. 浏览器协同：支持 Edge / Chrome / Firefox 扩展同步，支持 HTML 书签导入导出与 JSON 完整备份
+4. 多用户与分享：账号数据独立，管理员可统一管理；书签可设为公开并通过链接分享
+5. 多种浏览方式：提供杂志、瀑布流、时间线、卡片、表格、导航等 9 种展示模板
+6. 跨设备体验：适配电脑和手机，支持亮色/暗色主题、背景与面板透明度等个性化设置
+"""
+changelog             = """
+v3.5.0 更新
+
+【新增】HTML 书签导入导出统一为 Netscape 通用格式，支持 .html/.htm，兼容 Edge、Chrome、Firefox、Brave，保留文件夹层级、图标和备注，旧导入接口继续兼容；同步扩展适配 Firefox 140+，新增下载入口、临时安装与签名说明；添加书签可插入指定同级项目之前；Docker 新增默认关闭、可配置检查间隔的自动更新开关。
+【改进】桌面和手机搜索同时匹配标题、网址、备注；JSON 导入保留公开/私有状态；README 补齐五种安装教程、启动参数、数据备份与插件下载指引。
+【优化】手机登录页改用动态视口并优化背景、输入字号和滚动；添加书签可直接放入根目录，默认追加到末尾，操作步骤更少。
+【修复】公开书签接口不再返回备注，避免私密内容泄露；修正扩展包生成与嵌入顺序，修复应用内插件下载缺失、过期或 404 的问题。
+"""

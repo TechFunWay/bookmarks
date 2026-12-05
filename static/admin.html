@@ -6,7 +6,9 @@
   <title>控制台 - 网址收藏夹</title>
   <link rel="icon" href="/favicon.ico" />
   <script src="js/md5.js"></script>
+  <script src="js/support-storage.js"></script>
   <script src="js/icon-file.js"></script>
+  <script src="js/bookmark-html.js"></script>
   <script src="/vue.global.prod.js"></script>
   <script src="js/admin-duplicate-panel.js"></script>
   <script src="js/admin-deadlinks-panel.js"></script>
@@ -743,11 +745,11 @@
             <div class="menu-section">
               <div class="menu-label">工具</div>
               <button class="menu-item" @click="showImportDialog(); userMenuOpen = false"><span class="mi-icon">📥</span><span class="mi-label">导入 JSON</span></button>
-              <button class="menu-item" @click="showEdgeImportDialog(); userMenuOpen = false"><span class="mi-icon">🌐</span><span class="mi-label">导入 Edge</span></button>
+              <button class="menu-item" @click="showEdgeImportDialog(); userMenuOpen = false"><span class="mi-icon">🌐</span><span class="mi-label">导入 HTML</span></button>
               <button class="menu-item" @click="showUpdateMetadataDialog(); userMenuOpen = false"><span class="mi-icon">🔄</span><span class="mi-label">更新书签信息</span></button>
               <div class="menu-divider"></div>
               <button class="menu-item" @click="exportBookmarks(); userMenuOpen = false"><span class="mi-icon">📤</span><span class="mi-label">导出 JSON</span></button>
-              <button class="menu-item" @click="exportEdgeBookmarks(); userMenuOpen = false"><span class="mi-icon">🌍</span><span class="mi-label">导出 Edge</span></button>
+              <button class="menu-item" @click="exportEdgeBookmarks(); userMenuOpen = false"><span class="mi-icon">🌍</span><span class="mi-label">导出 HTML</span></button>
             </div>
             <div class="menu-section">
               <div class="menu-label">导航</div>
@@ -792,7 +794,7 @@
         <span class="update-banner-close" @click="updateBanner.visible = false" title="关闭">×</span>
       </div>
 
-      <!-- 赞赏提示条：仅管理员可见，未支持当前版本前常驻展示（关闭不记忆，升级后再次出现） -->
+      <!-- 赞赏提示条：仅管理员可见，按版本展示，升级后再次出现 -->
       <div class="update-banner" v-if="donateBanner.visible">
         <span>☕ 网址收藏夹免费、无广告、数据都在你自己的设备上。如果它帮到了你，欢迎请作者喝杯咖啡——1 元也是心意，完全自愿，不影响任何功能。
           <a href="javascript:;" @click="openDonateModal">去赞赏</a>
@@ -1020,9 +1022,9 @@
                 <template v-if="bm.mode === 'self'">
                   <span style="width:1px; height:20px; background: var(--border); margin: 0 2px;"></span>
                   <button class="btn btn-secondary btn-sm" @click="showImportDialog">📥 导入 JSON</button>
-                  <button class="btn btn-secondary btn-sm" @click="showEdgeImportDialog">🌐 导入 Edge</button>
+                  <button class="btn btn-secondary btn-sm" @click="showEdgeImportDialog">🌐 导入 HTML</button>
                   <button class="btn btn-secondary btn-sm" @click="exportBmJSON">📤 导出 JSON</button>
-                  <button class="btn btn-secondary btn-sm" @click="exportBmEdge">🌍 导出 Edge</button>
+                  <button class="btn btn-secondary btn-sm" @click="exportBmEdge">🌍 导出 HTML</button>
                 </template>
                 <div style="margin-left: auto; color: var(--text-muted); font-size: 12.5px; align-self: center;">
                   <strong style="color: var(--text-primary);">{{ bm.totalBookmarks }}</strong> 个书签，<strong style="color: var(--text-primary);">{{ bm.totalFolders }}</strong> 个文件夹
@@ -1545,7 +1547,7 @@
   <transition name="fade">
     <div v-if="edgeImportDialog.visible" class="modal-overlay" @mousedown.self="closeEdgeImportDialog">
       <div class="modal" @click.stop>
-        <div class="modal-hd"><div class="modal-title">🔄 导入 Edge 书签</div><button class="icon-btn" @click="closeEdgeImportDialog">✕</button></div>
+        <div class="modal-hd"><div class="modal-title">🔄 导入 HTML 书签</div><button class="icon-btn" @click="closeEdgeImportDialog">✕</button></div>
         <div class="modal-bd">
           <div class="form-group">
             <label class="label">目标文件夹</label>
@@ -1593,9 +1595,9 @@
   <transition name="fade">
     <div v-if="edgeConfirmImportVisible" class="modal-overlay" @mousedown.self="closeEdgeConfirmImportDialog">
       <div class="modal" @click.stop>
-        <div class="modal-hd"><div class="modal-title">确认导入 Edge 书签</div><button class="icon-btn" @click="closeEdgeConfirmImportDialog">✕</button></div>
+        <div class="modal-hd"><div class="modal-title">确认导入 HTML 书签</div><button class="icon-btn" @click="closeEdgeConfirmImportDialog">✕</button></div>
         <div class="modal-bd">
-          <p>确定要导入选中的 Edge 书签吗？</p>
+          <p>确定要导入选中的 HTML 书签吗？</p>
           <div style="margin-top: 12px; padding: 12px; background: var(--bg-elev-2); border-radius: 8px; font-size: 12.5px;">
             <div style="margin-bottom: 6px;"><span style="color: var(--text-muted);">方式：</span><strong>{{ edgeImportMode === 'merge' ? '合并' : '替换' }}</strong></div>
             <div><span style="color: var(--text-muted);">位置：</span><strong>{{ edgeImportParentId ? getFolderPath(edgeImportParentId) : '根目录' }}</strong></div>
@@ -1894,13 +1896,13 @@ const app = createApp({
       deleteModal: { visible: false, user: null, loading: false, error: '' },
       confirmDialog: { visible: false, title: '', message: '', icon: '⚠️', type: 'danger', loading: false, onConfirm: null },
       appVersion: '',
-      serverStartedAt: '',
       updateBanner: { visible: false, version: '', current: '', downloadUrl: '' },
       donateBanner: { visible: false },
-      // 支持记录按版本号记忆（donate_supported_version）：支持过当前版本后
-      // 本版本内不再提示；升级到新版本后旧记录失效，横幅与弹窗重新出现
-      supportedVersion: (function() { try { return localStorage.getItem('donate_supported_version') || ''; } catch { return ''; } })(),
-      donateBannerClosed: false,
+      donateBannerDismissedVersion: (function() { try { return BookmarksSupportStorage.migrate(localStorage).bannerDismissedVersion; } catch { return ''; } })(),
+      donateAutoPromptVersion: (function() { try { return BookmarksSupportStorage.migrate(localStorage).autoPromptVersion; } catch { return ''; } })(),
+      donatePromptSeen: (function() { try { return BookmarksSupportStorage.migrate(localStorage).supportedForever; } catch { return false; } })(),
+      // supported_version 用于横幅当前版本状态；永久自动弹抑制由 donate_supported_forever 控制
+      supportedVersion: (function() { try { return BookmarksSupportStorage.migrate(localStorage).supportedVersion; } catch { return ''; } })(),
       donateModal: { visible: false, loading: false },
       toasts: [],
       changePasswordModal: { visible: false, oldPassword: '', newPassword: '', confirmPassword: '', loading: false, error: '' },
@@ -1940,9 +1942,9 @@ const app = createApp({
     };
   },
   computed: {
-    // 当前版本是否已支持过（支持记录按版本号记忆）
+    // 支持记录按版本用于横幅状态；永久弹窗抑制另存 bookmarks.donate_supported_forever
     donateSupported() {
-      return !!this.appVersion && !!this.supportedVersion && this.supportedVersion === this.appVersion;
+      return !!this.appVersion && this.supportedVersion === this.appVersion;
     },
     pageTitle() {
       return { dashboard: '仪表盘', users: '用户管理', bookmarks: '我的书签', userbookmarks: '用户书签', logs: '操作日志', settings: this.currentUser?.is_admin ? '系统设置' : '个性化设置', background: '背景外观', deadlinks: '清理失效', duplicate: '去重复' }[this.currentTab] || '';
@@ -2288,48 +2290,62 @@ const app = createApp({
       this.confirmDialog = { visible: true, title, message, icon, type, loading: false, onConfirm };
     },
     closeConfirm() { this.confirmDialog.visible = false; },
-    // 赞赏顶部横幅：未支持当前版本前常驻展示（关闭不记忆，刷新后再次出现，
-    // 升级到新版本后也会再次出现）
+    // 赞赏横幅按版本展示，升级后重新出现
     maybeShowDonateBanner() {
-      if (!this.currentUser?.is_admin) return;
-      if (this.donateSupported) return;
-      this.donateBanner.visible = true;
+      if (!this.currentUser?.is_admin || !this.appVersion || this.donateSupported) return;
+      if (this.donateBannerDismissedVersion !== this.appVersion) this.donateBanner.visible = true;
+    },
+    hideDonateBannerForVersion() {
+      this.donateBanner.visible = false;
+      this.donateBannerDismissedVersion = this.appVersion;
+      try { if (this.appVersion) BookmarksSupportStorage.markBannerDismissed(localStorage, this.appVersion); } catch {}
+    },
+    markAutoPromptVersion() {
+      if (!this.appVersion) return;
+      this.donateAutoPromptVersion = this.appVersion;
+      try { if (this.appVersion) BookmarksSupportStorage.markAutoPromptVersion(localStorage, this.appVersion); } catch {}
+    },
+    markSupported() {
+      this.supportedVersion = this.appVersion || 'unknown';
+      this.donatePromptSeen = true;
+      try {
+        BookmarksSupportStorage.markSupported(localStorage, this.supportedVersion);
+      } catch {}
     },
     dismissDonateBanner() {
-      // 关闭不持久化：本次会话隐藏，刷新浏览器后再次出现
-      this.donateBanner.visible = false;
-      this.donateBannerClosed = true;
+      this.hideDonateBannerForVersion();
+      this.markAutoPromptVersion();
     },
-    // 赞赏弹窗：应用每次启动后首次进入控制台时弹一次；
-    // 点【暂不支持】后同版本同次运行内不再弹，应用重启后再次提示；
-    // 点【已支持】发送成功后本版本内不再提示，升级到新版本后会再次提示。
-    // 抑制记录必须「同版本 + 同次运行」才有效：升级换版本后旧记录失效。
     scheduleDonateModal(attempt = 0) {
-      if (!this.currentUser?.is_admin) return;
-      if (this.donateSupported) return;
-      let dismissedStart = null, dismissedVersion = null;
-      try {
-        dismissedStart = localStorage.getItem('donate_dismissed_start');
-        dismissedVersion = localStorage.getItem('donate_dismissed_version');
-      } catch {}
-      const sameRun = !!this.serverStartedAt && dismissedStart === this.serverStartedAt;
-      const sameVersion = !!this.appVersion && dismissedVersion === this.appVersion;
-      if (sameRun && sameVersion) return;
-      if (sameRun && !this.appVersion) return;
-      if (this.confirmDialog.visible && attempt < 5) {
-        setTimeout(() => this.scheduleDonateModal(attempt + 1), 2000);
+      if (!this.currentUser?.is_admin || !this.appVersion || this.donatePromptSeen) return;
+      if (this.donateSupported) {
+        this.donatePromptSeen = true;
+        try { BookmarksSupportStorage.markSupported(localStorage, this.appVersion); } catch {}
         return;
       }
-      this.openDonateModal();
+      if (this.donateAutoPromptVersion === this.appVersion) return;
+      if ((this.confirmDialog.visible || this.securityQuestionsModal.visible) && attempt < 5) {
+        setTimeout(() => this.scheduleDonateModal(attempt + 1), 1500);
+        return;
+      }
+      // 自动提示只记录版本，不写永久交互标记。
+      this.donateAutoPromptVersion = this.appVersion;
+      try { if (this.appVersion) BookmarksSupportStorage.markAutoPromptVersion(localStorage, this.appVersion); } catch {}
+      this.donateModal.visible = true;
     },
-    openDonateModal() { this.donateModal.visible = true; },
+    openDonateModal() {
+      this.hideDonateBannerForVersion();
+      this.markAutoPromptVersion();
+      this.donateModal.visible = true;
+    },
     closeDonateModal() {
       this.donateModal.visible = false;
-      // 暂不支持 / 关闭：同版本同次运行内不再弹出
-      if (this.serverStartedAt) { try { localStorage.setItem('donate_dismissed_start', this.serverStartedAt); } catch {} }
-      if (this.appVersion) { try { localStorage.setItem('donate_dismissed_version', this.appVersion); } catch {} }
+      this.markAutoPromptVersion();
     },
-    openDonateAmount() { this.donateAmountModal = { visible: true, amount: 0, custom: '' }; },
+    openDonateAmount() {
+      this.markSupported();
+      this.donateAmountModal = { visible: true, amount: 0, custom: '' };
+    },
     closeDonateAmount() { this.donateAmountModal.visible = false; },
     async confirmDonateAmount() { await this.markDonated(this.donateAmountModal.amount || 0); },
     async markDonated(amount = 0) {
@@ -2345,11 +2361,10 @@ const app = createApp({
       if (ok) this.donateAmountModal.visible = false;
       this.donateModal.loading = false;
       if (ok) {
-        // 仅在请求成功后记住当前版本，失败则下次启动继续提示；升级到新版本后重新提示
-        this.supportedVersion = this.appVersion;
-        try { if (this.appVersion) localStorage.setItem('donate_supported_version', this.appVersion); } catch {}
+        // 已支持意图/成功永久停止自动提示
+        this.markSupported();
         this.donateModal.visible = false;
-        this.donateBanner.visible = false;
+        this.hideDonateBannerForVersion();
         this.toast('谢谢你的心意，这也太暖了 ❤', 'success');
       } else {
         this.toast('支持计数发送失败，请稍后重试（不影响你的支持 ❤）', 'error');
@@ -2431,7 +2446,7 @@ const app = createApp({
     cancelEdgeFolderSelection() { this.edgeFolderSelectorVisible = false; },
     importEdgeBookmarks(event) { const file = event.target.files[0]; if (!file) return; this.edgeImportFile = file; this.edgeConfirmImportVisible = true; },
     closeEdgeConfirmImportDialog() { this.edgeConfirmImportVisible = false; this.edgeImportFile = null; },
-    async confirmEdgeImportBookmarks() { if (!this.edgeImportFile) return; const reader = new FileReader(); reader.onload = async (e) => { try { const res = await fetch('/api/import-edge', { method: 'POST', headers: this.getHeaders('application/json'), body: JSON.stringify({ html: e.target.result, mode: this.edgeImportMode, parent_id: this.edgeImportParentId }) }); if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || '导入失败'); } this.toast('Edge 书签导入成功', 'success'); this.closeEdgeImportDialog(); this.closeEdgeConfirmImportDialog(); this.refreshAfterImport(); } catch (err) { this.toast(err.message || '导入失败', 'error'); this.closeEdgeConfirmImportDialog(); } }; reader.readAsText(this.edgeImportFile); },
+    async confirmEdgeImportBookmarks() { if (!this.edgeImportFile) return; const reader = new FileReader(); reader.onload = async (e) => { try { const res = await fetch('/api/import-html', { method: 'POST', headers: this.getHeaders('application/json'), body: JSON.stringify({ html: e.target.result, mode: this.edgeImportMode, parent_id: this.edgeImportParentId }) }); if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || '导入失败'); } this.toast('HTML 书签导入成功', 'success'); this.closeEdgeImportDialog(); this.closeEdgeConfirmImportDialog(); this.refreshAfterImport(); } catch (err) { this.toast(err.message || '导入失败', 'error'); this.closeEdgeConfirmImportDialog(); } }; reader.readAsText(this.edgeImportFile); },
 
     refreshAfterImport() { this.loadTree(); if (this.currentTab === 'bookmarks') { this.bm.mode = 'self'; this.loadBookmarkUserTree(); } },
     /* Export */
@@ -2462,30 +2477,7 @@ const app = createApp({
       if (!data) { await this.loadTree(); data = this.tree; }
       if (!data || data.length === 0) { this.toast('没有可导出的书签', 'warning'); return; }
       try {
-        const now = Math.floor(Date.now() / 1000);
-        let html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
-<!-- This is an automatically generated file. It will be read and overwritten. DO NOT EDIT! -->
-<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
-<TITLE>网址收藏夹</TITLE>
-<H1>网址收藏夹</H1>
-<DL><p>`;
-        const gen = (nodes, level) => {
-          let h = '';
-          for (const node of nodes) {
-            const ind = '  '.repeat(level);
-            if (node.type === 'folder') {
-              h += `\n${ind}<DT><H3 ADD_DATE="${now}" LAST_MODIFIED="0">${node.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</H3>\n${ind}<DL><p>`;
-              if (node.children && node.children.length) h += gen(node.children, level + 1);
-              h += `\n${ind}</DL><p>`;
-            } else if (node.type === 'bookmark') {
-              const icon = node.favicon_url ? ` ICON="${node.favicon_url.replace(/"/g, '&quot;')}"` : '';
-              h += `\n${ind}<DT><A HREF="${(node.url || '').replace(/"/g, '&quot;')}" ADD_DATE="${now}"${icon}>${(node.title || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</A>`;
-            }
-          }
-          return h;
-        };
-        html += gen(data, 0);
-        html += '\n</DL><p>';
+        const html = BookmarksHTML.generate(data);
         const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -2626,9 +2618,8 @@ const app = createApp({
     if (!authed) return;
     fetch('/api/version').then(r => r.json()).then(d => {
       this.appVersion = d.version || '';
-      this.serverStartedAt = d.started_at || '';
       this.maybeShowDonateBanner();
-      setTimeout(() => this.scheduleDonateModal(), 1500);
+      if (this.appVersion) setTimeout(() => this.scheduleDonateModal(), 1200);
     }).catch(() => {});
     this.checkForUpdate();
     document.addEventListener('click', (e) => {

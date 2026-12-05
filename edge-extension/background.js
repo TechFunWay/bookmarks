@@ -1,3 +1,5 @@
+const extensionApi = globalThis.browser || globalThis.chrome;
+
 const DEFAULT_E2A = {
   enableAutoSync: false,
   syncInterval: 5,
@@ -110,7 +112,7 @@ function removeEdgeToServerId(edgeId, type) {
 }
 
 async function saveIdMaps() {
-  await chrome.storage.local.set({ config });
+  await extensionApi.storage.local.set({ config });
 }
 
 function cleanupStaleIdMaps(serverBookmarkIds, serverFolderIds) {
@@ -274,15 +276,15 @@ async function initialize() {
 
 async function loadConfig() {
   try {
-    const storedConfig = await chrome.storage.local.get('config');
+    const storedConfig = await extensionApi.storage.local.get('config');
     if (storedConfig.config) {
       const migrated = migrateConfig(storedConfig.config);
       config = { ...DEFAULT_CONFIG, ...migrated };
       config.devices = config.devices.map(d => ensureDeviceDefaults({ ...d }));
-      await chrome.storage.local.set({ config });
+      await extensionApi.storage.local.set({ config });
       console.log('配置加载成功');
     } else {
-      await chrome.storage.local.set({ config });
+      await extensionApi.storage.local.set({ config });
       console.log('使用默认配置');
     }
   } catch (error) {
@@ -366,12 +368,14 @@ function registerBookmarkListeners() {
     }
   });
 
-  chrome.bookmarks.onChildrenReordered.addListener((id, reorderInfo) => {
-    console.log('书签重排序:', id, reorderInfo);
-    if (getDevicesWithE2aAutoSync().length > 0) {
-      syncToAllDevices();
-    }
-  });
+  if (chrome.bookmarks.onChildrenReordered) {
+    chrome.bookmarks.onChildrenReordered.addListener((id, reorderInfo) => {
+      console.log('书签重排序:', id, reorderInfo);
+      if (getDevicesWithE2aAutoSync().length > 0) {
+        syncToAllDevices();
+      }
+    });
+  }
 
   console.log('书签变更监听器已注册');
 }
@@ -426,7 +430,7 @@ async function syncBookmarks(deviceId) {
       status.lastSyncTime = new Date().toISOString();
       status.result = { folders: 0, bookmarks: 0, skipped: 0 };
       config.lastSyncTime = status.lastSyncTime;
-      await chrome.storage.local.set({ config });
+      await extensionApi.storage.local.set({ config });
       sendSyncCompleteToWindow(deviceId);
       return { stats: { folders: 0, bookmarks: 0, skipped: 0 } };
     }
@@ -449,7 +453,7 @@ async function syncBookmarks(deviceId) {
 
     status.lastSyncTime = new Date().toISOString();
     config.lastSyncTime = status.lastSyncTime;
-    await chrome.storage.local.set({ config });
+    await extensionApi.storage.local.set({ config });
 
     sendSyncCompleteToWindow(deviceId);
     return syncResult;
@@ -1112,7 +1116,7 @@ async function syncFromApp(deviceId) {
     status.result = stats;
     config.lastSyncTime = status.lastSyncTime;
     config.syncResult = stats;
-    await chrome.storage.local.set({ config });
+    await extensionApi.storage.local.set({ config });
 
     console.log('应用→浏览器同步完成:', stats);
     sendSyncCompleteToWindow(deviceId);
@@ -1122,7 +1126,7 @@ async function syncFromApp(deviceId) {
     syncProgress.currentStep = '同步失败: ' + error.message;
     status.lastError = error.message;
     config.lastError = error.message;
-    await chrome.storage.local.set({ config });
+    await extensionApi.storage.local.set({ config });
     sendSyncErrorToWindow(error.message, deviceId);
     throw error;
   } finally {
@@ -1253,12 +1257,12 @@ async function updateConfig(newConfig) {
   if (config.devices) {
     config.devices = config.devices.map(d => ensureDeviceDefaults({ ...d }));
   }
-  await chrome.storage.local.set({ config });
+  await extensionApi.storage.local.set({ config });
 
   registerSyncAlarms();
 
   console.log('配置已更新:', config);
-  chrome.runtime.sendMessage({ action: 'configUpdated', config }).catch(() => {});
+  extensionApi.runtime.sendMessage({ action: 'configUpdated', config }).catch(() => {});
 }
 
 async function addDevice(device) {
@@ -1276,18 +1280,18 @@ async function addDevice(device) {
   }
   ensureDeviceDefaults(device);
   config.devices.push(device);
-  await chrome.storage.local.set({ config });
+  await extensionApi.storage.local.set({ config });
   registerSyncAlarms();
-  chrome.runtime.sendMessage({ action: 'configUpdated' }).catch(() => {});
+  extensionApi.runtime.sendMessage({ action: 'configUpdated' }).catch(() => {});
   return { status: 'success', device };
 }
 
 async function removeDevice(deviceId) {
   config.devices = config.devices.filter(d => d.id !== deviceId);
   delete deviceSyncStatus[deviceId];
-  await chrome.storage.local.set({ config });
+  await extensionApi.storage.local.set({ config });
   registerSyncAlarms();
-  chrome.runtime.sendMessage({ action: 'configUpdated' }).catch(() => {});
+  extensionApi.runtime.sendMessage({ action: 'configUpdated' }).catch(() => {});
   return { status: 'success' };
 }
 
@@ -1300,9 +1304,9 @@ async function updateDevice(deviceId, updates) {
     updates.serverUrl = normalizeUrl(updates.serverUrl);
   }
   config.devices[index] = ensureDeviceDefaults({ ...config.devices[index], ...updates });
-  await chrome.storage.local.set({ config });
+  await extensionApi.storage.local.set({ config });
   registerSyncAlarms();
-  chrome.runtime.sendMessage({ action: 'configUpdated' }).catch(() => {});
+  extensionApi.runtime.sendMessage({ action: 'configUpdated' }).catch(() => {});
   return { status: 'success', device: config.devices[index] };
 }
 

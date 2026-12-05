@@ -4,18 +4,6 @@
 
 ![Bookmark Manager](bookmarks.png)
 
-## 下载与安装
-
-| 渠道 | 获取方式 |
-|---|---|
-| GitHub Releases | <https://github.com/TechFunWay/bookmarks/releases> —— 各平台压缩包、飞牛 `fpk` 安装包与 `docker-compose.yml` |
-| Gitee 镜像 | <https://gitee.com/TechFunWay/bookmarks> —— 代码自动同步自 GitHub，发行版待补 |
-| Docker 镜像 | `docker pull techfunways/bookmarks:latest`（amd64 / arm64 多平台） |
-| 飞牛 fnOS | 在飞牛应用中心手动安装 Releases 里的 `.fpk` 安装包（amd64 / arm64） |
-| 官网介绍页 | <https://techfunway.wycto.cn/fnapp/bookmarks> |
-
-> 默认端口 `8901`；数据默认是挂载目录下的 SQLite 单文件，备份即拷贝，恢复支持上传本地备份文件。
-
 ## 应用截图
 
 ![网址收藏夹应用界面](docs/screenshots/app-screenshot.jpg)
@@ -28,7 +16,7 @@
 >
 > **📥 下载地址**：[Gitee Releases](https://gitee.com/TechFunWay/bookmarks/releases) | [GitHub Releases](https://github.com/TechFunWay/bookmarks/releases)
 
-**最新版本：v3.4.0** - 书签与应用图标支持自定义，支持作者弹窗统一升级 | [查看详情](CHANGELOG.md) | [立即下载 (Gitee)](https://gitee.com/TechFunWay/bookmarks/releases/tag/v3.4.0)
+**最新版本：v3.5.0** - 通用 HTML 书签流转、Firefox 扩展、备注全域搜索与指定位置添加 | [查看详情](CHANGELOG.md) | [立即下载 (GitHub)](https://github.com/TechFunWay/bookmarks/releases/tag/v3.5.0)
 
 ---
 
@@ -53,13 +41,20 @@
 - 📱 **响应式设计** - 适配不同屏幕尺寸
 - ⚡ **快速响应** - 基于SQLite本地数据库，查询速度快
 - 🔒 **安全可靠** - 支持内网HTTPS站点访问
-- 📤 **导入导出** - 支持JSON格式书签的导入和导出
-- 🌐 **Edge浏览器支持** - 支持导入和导出Edge浏览器的HTML格式书签
+- 📤 **导入导出** - 支持完整备份的 JSON 格式，以及 Edge / Chrome / Firefox / Brave 通用的 HTML 书签格式
+- 🧩 **浏览器扩展** - 支持 Edge / Chrome / Firefox 的书签双向同步
 - 🎨 **主题切换** - 支持浅色和深色主题切换
 - 🎨 **背景设置** - 支持自定义背景（默认、纯色、图片），可调节面板透明度
 - 📊 **每页显示** - 支持自定义每行显示的书签数量（1-6个）
-- 🔍 **搜索功能** - 支持按网址名称搜索书签
+- 🔍 **搜索功能** - 支持同时搜索书签标题、网址和自定义备注
+- 📍 **指定位置添加** - 添加书签时可选择插入到某个同级项目之前，无需逐条上移
 - 💾 **配置保存** - 书签、排序和大部分显示配置按账号保存；部分主题、移动端视图等浏览器本地偏好仅在当前浏览器中保存
+
+## 浏览器扩展
+
+应用设置里可下载书签同步扩展，支持 Edge / Chrome 121+ 与 Firefox 140+。扩展通过 API Key 与当前账号绑定，可双向同步书签和文件夹。
+
+Firefox 正式版不能安装未签名扩展：临时自用可在 `about:debugging#/runtime/this-firefox` 中载入解压后的 `manifest.json`，重启 Firefox 后需重新载入；正式分发需使用 AMO 或其他渠道签名的 XPI。
 
 ## 多用户、权限与公共书签
 
@@ -97,6 +92,259 @@
 
 公共收藏夹、指定文件夹共享、公共书签复制等功能可作为后续版本的独立权限模型设计；在实现前不会把现有的“公开书签”描述为“共享收藏夹”，以免造成权限预期误解。
 
+## 安装与使用（零基础照着做）
+
+### 0. 先搞懂一件事：它是网页服务
+
+**它不是一个双击就弹窗的桌面软件，装了也不会在桌面出现图标。** 程序启动后，会在你的电脑上开一个「网站」，你用**浏览器**访问就能用。
+
+- 启动时弹出的那个**黑色命令行窗口，就是服务本身**，用的时候**千万别关它**——一关窗口，网站就停了。
+- 双击 `bookmarks.exe` 之所以看起来「没反应」，是因为它是**后台服务**、不带界面。请按下面 Windows 一节的 `启动.bat` 启动，或在命令行里启动。
+- 第一次打开要**注册**，第一个注册的账号自动成为**管理员**。
+- 本应用的前端页面**已经打包进程序里**，不需要另外放前端文件夹，解压出程序直接启动就行。
+
+### 1. 选一种安装方式
+
+| 你的情况 | 用哪个方式 | 一句话理由 |
+|---|---|---|
+| 有一台飞牛 NAS | 飞牛 fnOS | 点几下装好，开机自启，手机随时访问 |
+| 有 Docker（群晖/威联通/服务器/自己电脑） | Docker | 一条命令，升级方便，数据不丢 |
+| Windows 电脑，不想装任何东西 | Windows | 解压即用 |
+| Mac 电脑 | macOS | 解压即用 |
+| Linux 服务器 | Linux | 解压即用，可配开机自启 |
+
+下载渠道（五种方式都用这里的包）：
+
+| 渠道 | 地址 |
+|---|---|
+| GitHub Releases（推荐） | <https://github.com/TechFunWay/bookmarks/releases> —— 各平台压缩包、飞牛 `.fpk`、`docker-compose.yml` |
+| Gitee 发行版 | <https://gitee.com/TechFunWay/bookmarks/releases> —— 国内镜像，产物与 GitHub 一致 |
+| Docker 镜像 | `docker pull techfunways/bookmarks:latest`（amd64 / arm64 多平台） |
+| 官网介绍页 | <https://techfunway.wycto.cn/fnapp/bookmarks> |
+
+**文件名怎么读**：`bookmarks-v3.3.0-linux-amd64.tar.gz`
+
+- `windows` / `macos` / `linux` = 系统（`macos` 就是 macOS）
+- `amd64` = Intel/AMD 的 64 位（绝大多数电脑）；`arm64` = ARM 64 位（Apple 芯片、部分 NAS）
+- 注意：本应用的压缩包**所有系统都是 `.tar.gz` 格式**（连 Windows 也是）。Windows 上请用 7-Zip 或 Bandizip 解压。
+- `.fpk` 是飞牛安装包；`.oci.tar` 是给「离线导入 Docker 镜像」用的，普通用户请忽略。
+
+### 2. 方式一：Windows
+
+1. **下载** `bookmarks-v<版本>-windows-amd64.tar.gz`。
+2. **解压**：右键压缩包 →「7-Zip / Bandizip」→ 解压到当前文件夹。
+   Windows 自带的「全部解压缩」不认识 `.tar.gz`，没装 7-Zip 就先装一个（免费）。**不要在压缩包里直接双击运行。**
+   解压后目录里应该就只有 `bookmarks.exe`（前端已内置在程序里，不需要其它文件夹）。
+3. **推荐做法：做一个启动脚本**（直接解决「双击没反应」）。在解压目录里：右键 → 新建 → 文本文档 → 粘贴下面内容 → 保存 → 把文件名连同扩展名改成 `启动.bat`（注意从 `.txt` 改成 `.bat`）：
+
+   ```bat
+   @echo off
+   cd /d "%~dp0"
+   start "" http://localhost:8901
+   bookmarks.exe -dataUrl .\data
+   pause
+   ```
+
+   四行的意思：`cd /d "%~dp0"` 切到脚本所在目录；`start` 打开浏览器；第三行启动服务（数据存到当前目录的 `data` 文件夹）；`pause` 让窗口在出错时不闪退，方便看报错。以后**双击 `启动.bat` 就能用**。
+4. **或者手动启动**：在解压目录的地址栏输入 `cmd` 回车（在该目录打开命令行），输入 `bookmarks.exe -dataUrl .\data` 回车。
+5. **成功的样子**：窗口里出现 `监听端口: 8901` 这类字样，并且停在那里不再往下刷，就是启动成功了。
+6. **打开使用**：浏览器地址栏输入 <http://localhost:8901>，先点「立即注册」建管理员账号。
+7. **关闭服务**：在那个黑窗口按 `Ctrl + C`，或直接关掉窗口。
+
+### 3. 方式二：macOS
+
+1. **先看芯片**：苹果菜单 → 关于本机 →「芯片」一栏。`Apple M1 / M2 / M3 / M4` 下载 `macos-arm64`；`Intel` 下载 `macos-amd64`。
+2. **解压**：双击 `.tar.gz` 即自动解压出同名文件夹。
+3. **第一次运行会被系统拦住**（程序未签名，属正常现象）：右键点 `bookmarks` 文件 → 打开 → 再点「打开」；或在终端执行一次 `xattr -d com.apple.quarantine ./bookmarks`。
+4. **启动**：打开「终端」，`cd` 到解压出来的目录，执行：
+
+   ```bash
+   ./bookmarks -dataUrl ./data
+   ```
+
+   > 偷懒写法：在访达里把文件夹拖进终端窗口，会自动填好路径。
+5. **打开使用**：浏览器访问 <http://localhost:8901>。
+
+### 4. 方式三：Linux
+
+1. **看架构**：`uname -m` —— `x86_64` 用 `linux-amd64`，`aarch64` 用 `linux-arm64`。
+2. **解压并赋权**：
+
+   ```bash
+   tar -xzf bookmarks-v3.3.0-linux-amd64.tar.gz
+   cd bookmarks-v3.3.0-linux-amd64
+   chmod +x bookmarks      # 不写这步会报 Permission denied
+   ```
+
+3. **前台试跑**：`./bookmarks -dataUrl ./data`，浏览器能打开就说明没问题，`Ctrl + C` 停掉。
+4. **后台常驻（systemd）**：新建 `/etc/systemd/system/bookmarks.service`：
+
+   ```ini
+   [Unit]
+   Description=Bookmarks 书签收藏
+   After=network.target
+
+   [Service]
+   Type=simple
+   WorkingDirectory=/opt/bookmarks
+   ExecStart=/opt/bookmarks/bookmarks -dataUrl /opt/bookmarks/data
+   Restart=always
+   RestartSec=3
+   User=bookmarks
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now bookmarks
+   sudo systemctl status bookmarks      # 看是否 active (running)
+   ```
+5. **放行端口**：`sudo ufw allow 8901/tcp`（Debian/Ubuntu）或 `sudo firewall-cmd --add-port=8901/tcp --permanent && sudo firewall-cmd --reload`（CentOS/RHEL）。
+
+### 5. 方式四：Docker（推荐 NAS / 服务器）
+
+1. **先装 Docker**：Windows / macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)，Linux 用 `curl -fsSL https://get.docker.com | sh`。装完等托盘图标变绿，或 `docker info` 能正常输出再继续。
+2. **推荐用 compose**：新建一个目录，放入 `docker-compose.yml`：
+
+   ```yaml
+   services:
+     bookmarks:
+       image: techfunways/bookmarks:latest
+       container_name: bookmarks
+       restart: unless-stopped
+       ports:
+         - "8901:8901"            # 左边是电脑上的端口，右边是容器内端口，别改右边
+       volumes:
+         - ./data:/app/data       # 数据目录，映射到当前目录下的 data/
+       environment:
+         - TZ=Asia/Shanghai
+   ```
+
+   ```bash
+   docker compose up -d        # 启动
+   docker compose logs -f      # 看日志，Ctrl+C 退出查看（不会停服务）
+   docker compose down         # 停止（数据在 ./data 里，不会丢）
+   docker compose pull && docker compose up -d   # 升级
+   ```
+
+3. **或者一条命令**：
+
+   ```bash
+   docker run -d --name bookmarks \
+     -p 8901:8901 \
+     -v /你的路径/bookmarks-data:/app/data \
+     -e TZ=Asia/Shanghai \
+     --restart unless-stopped \
+     techfunways/bookmarks:latest
+   ```
+
+4. **端口被占用**：改冒号**左边**的数字，例如 `-p 18901:8901`，然后访问 `http://localhost:18901`。改右边（容器内端口）会导致打不开，这是最常见的错误。
+5. **数据在哪**：compose 用相对路径 `./data` 就是当前目录下的 `data/`；用命名卷的话，`docker volume inspect <卷名>` 能看到宿主机实际路径。**删容器不丢数据，删卷才丢。**
+6. **可选：开启自动更新（默认关闭）**：把仓库里的 `.env.example` 复制为 `.env`，将 `COMPOSE_PROFILES=` 改成 `COMPOSE_PROFILES=auto-update`，再执行 `docker compose up -d`。Watchtower 会按 `WATCHTOWER_POLL_INTERVAL`（默认 86400 秒，即每天一次）检查并更新带 `bookmarks-auto-update` 标签的镜像；关闭时把 `COMPOSE_PROFILES=` 留空并执行 `docker compose up -d --remove-orphans`。
+
+   > **安全提醒**：Watchtower 需要挂载 `/var/run/docker.sock`，这等于把 Docker 宿主机的 root 级控制权交给该容器。请只在可信主机上开启，并先备份 `./data`；scope 标签只能限制更新范围，不能降低这份权限。
+
+### 6. 方式五：飞牛 fnOS（应用中心安装包）
+
+1. **看 CPU 架构**：飞牛「系统设置 → 关于」里看处理器。Intel / AMD 选 `x86`，ARM 选 `arm64`。
+2. **下载** `techfunway.bookmarks-v<版本>-x86.fpk` 或 `techfunway.bookmarks-v<版本>-arm64.fpk`。
+   注意包名里 `techfunway` 和 `bookmarks` 之间是**点号 `.`**，不是横杠。
+3. **安装**：飞牛桌面 → 应用中心 → 右上角「手动安装」→ 选择下载的 `.fpk` → 等待完成。
+4. **打开**：装好后桌面出现「书签收藏」图标，点开即用。走飞牛统一网关，**不用记端口、不用自己输地址**。
+5. **登录**：可以点「使用飞牛 NAS 登录」，也可以普通账号密码注册登录。
+6. **数据位置**：存在飞牛的应用数据目录里，**卸载应用不会删数据**，重装 / 升级都不丢。
+
+### 7. 启动参数逐项说明
+
+用 `bookmarks.exe -h`（macOS / Linux 用 `./bookmarks -h`）可以随时看到参数列表。
+
+| 参数 | 默认值 | 是干什么的 | 什么时候需要改 |
+|---|---|---|---|
+| `-port` | `8901` | 服务监听哪个端口，就是浏览器地址里 `:` 后面那个数字 | 端口被别的软件占用时改，例如 `-port 18901`，然后访问 `http://localhost:18901` |
+| `-dataUrl` | `./data` | **所有数据都放这个文件夹**：SQLite 数据库、自定义图标等。注意这个参数名是 `dataUrl`（大小写敏感），**不是** `-data-dir` | 想把数据放到别的盘（如 NAS 存储空间、D 盘）时改 |
+| `-logmode` | `release` | 日志详细程度；`debug` 会打印更多调试信息 | 排查问题时临时改 `debug`，平时别动 |
+| `-deviceType` | 空 | 部署形态标签，只用于匿名统计里的「部署形态」 | 一般不用管。Docker 镜像已自动传 `-deviceType=docker` |
+| `-insecureTLS` | 关 | 抓取网页标题 / 图标时跳过 HTTPS 证书校验 | **只在内网使用自签名证书、抓不到图标时**加；公网环境别开 |
+| `-disableStats` | 关 | 关闭匿名使用统计上报 | 不想上报任何数据时加这个开关（也可设 `DISABLE_STATS=1`） |
+| `-fnos-app` | 关 | 以飞牛统一网关模式运行（走 Unix Socket） | **只在飞牛上由安装包自动加**，手动部署不要用 |
+| `-gateway-prefix` | `/app/techfunway-bookmarks` | 飞牛网关路径前缀（配合 `-fnos-app`） | 一般不改 |
+| `-gateway-socket` | 空 | 飞牛网关 Socket 路径（配合 `-fnos-app`） | 同上，飞牛安装包自动填 |
+| `-h` / `-help` | — | 打印全部参数说明后退出 | 忘了参数怎么写 |
+
+**重置密码要单独的工具**（主程序上没有这个参数）：应用附带一个独立的 `reset-password` 程序，参数如下：
+
+| 参数 | 默认值 | 是干什么的 |
+|---|---|---|
+| `-db` | `./data/db/database.db` | 数据库文件路径（重置工具专用的参数） |
+| `-username` | 空 | 要重置密码的用户名；留空则自动查找管理员账号 |
+| `-password` | — | 新密码（至少 6 位） |
+
+用法示例：`./reset-password -username admin -password 你的新密码`。
+
+**环境变量对照表**：环境变量优先级**高于**命令行参数（Docker 里就是靠它传参）。
+
+| 环境变量 | 对应参数 | 说明 |
+|---|---|---|
+| `LOG_MODE` | `-logmode` | `release` / `debug` |
+| `DISABLE_STATS` | `-disableStats` | 设 `1` 关闭匿名统计上报 |
+| `STATS_ENDPOINT` | 无 | 统计上报地址，仅测试时改 |
+
+**常用组合示例**（每条都写明做了什么）：
+
+```bat
+:: Windows：换端口到 18901，数据放 D 盘（避开系统盘）
+bookmarks.exe -port 18901 -dataUrl D:\bookmarks-data
+```
+
+```bash
+# macOS / Linux：换端口 + 数据放指定目录
+./bookmarks -port 18901 -dataUrl /mnt/disk/bookmarks
+```
+
+### 8. 数据存在哪、怎么备份、怎么升级
+
+数据全部在 `-dataUrl` 指定的目录里（默认 `./data`）：
+
+```
+data/
+├── db/database.db    ← 数据库（账号、文件夹、书签全在这）
+└── ...               ← 自定义图标等文件
+```
+
+- **备份**：停服务后把整个 `data` 目录复制走即可；也可以在应用内「备份」里生成并下载 `.db` 文件。
+- **恢复**：应用内「备份 → 恢复」支持从**本地上传**一个 `.db` 备份文件恢复，恢复前会自动做一次安全快照，失败不会改动现有数据。换电脑迁移就用这个。
+- **升级**：替换掉 `bookmarks` 程序（或 `docker compose pull && docker compose up -d`），**`data` 目录一个字都不要动**，重启后自动迁移数据库结构，数据不会丢。
+
+### 9. 常见问题
+
+**① 双击 `bookmarks.exe` 没反应 / 窗口一闪就没了**
+→ 它是后台服务，不是桌面软件。用 `启动.bat` 启动；想看报错就在该目录开命令行运行 `bookmarks.exe`，窗口会停住并打印错误。
+
+**② 浏览器打开是 404 / 空白**
+→ 本应用前端**已内置**，正常不会 404。若出现，多半是下载的不是发行包、或解压不完整，重新下载解压即可。**本应用不需要 `www` 目录。**
+
+**③ 提示端口被占用（`address already in use`）**
+→ 8901 被别的程序占了。换一个端口：`bookmarks.exe -port 18901`，然后访问 `http://localhost:18901`。
+
+**④ 忘记管理员密码**
+→ 用应用自带的 `reset-password` 工具（见第 7 节）：`./reset-password -username admin -password 新密码`；Docker 里执行 `docker exec bookmarks /app/reset-password -username admin -password 新密码`。
+
+**⑤ 手机怎么访问**
+→ 手机和电脑连**同一个 WiFi**，在手机浏览器打开 `http://<电脑的局域网IP>:8901`，例如 `http://192.168.1.10:8901`。查本机 IP：Windows 命令行输入 `ipconfig` 找「IPv4 地址」；macOS / Linux 用 `ifconfig` 或 `ip addr`。
+
+**⑥ 保存书签时抓不到标题 / 图标（内网 HTTPS 站点）**
+→ 加 `-insecureTLS` 参数再启动（只对自签名证书的内网站点需要，公网别开）。也可能是该网站禁止爬虫，属正常。
+
+**⑦ 升级会不会丢数据**
+→ 不会，只要不动 `data` 目录。升级只替换程序文件。
+
+**⑧ Docker 里数据丢了**
+→ 确认 `-v` 或 compose 的 `./data:/app/data` 挂载没写错；**不要用 `docker compose down -v`**（会连数据卷一起删）。
+
+
+
 ## 技术架构
 
 ### 后端技术栈
@@ -114,178 +362,6 @@
 - SQLite数据库文件：`data.db`
 - 支持外键约束和数据一致性
 - 自动维护排序位置
-
-## 快速开始
-
-### 系统要求
-- Go 1.21 或更高版本
-- 支持SQLite的操作系统（Windows/macOS/Linux）
-- Docker（可选，用于容器化部署）
-
-### 安装步骤
-
-#### 方式一：直接运行
-
-1. **克隆或下载项目**
-   ```bash
-   git clone <项目地址>
-   cd bookmarks
-   ```
-
-2. **运行应用**
-   - 使用默认端口8901启动：
-   ```bash
-   go run main.go
-   ```
-
-   - 自定义端口启动：
-   ```bash
-   go run main.go -port 3000
-   ```
-
-   - 自定义数据路径和端口：
-   ```bash
-   go run main.go -dataUrl /path/to/data -port 8080
-   ```
-
-3. **访问应用**
-   - 默认访问地址：http://localhost:8901
-   - 或访问您指定的端口地址
-   - 查看所有可用选项：`go run main.go -h`
-
-#### 方式二：Docker部署（推荐）
-
-**快速启动（推荐新手使用）：**
-
-Linux/macOS用户：
-```bash
-cd docker
-./start.sh
-```
-
-Windows用户：
-```cmd
-cd docker
-start.bat
-```
-
-**详细使用指南：**
-
-请查看 [docker/README.md](docker/README.md) 获取完整的Docker部署指南，包括：
-- 快速启动
-- 自定义端口
-- 手动构建和运行
-- 常用命令
-- 故障排除
-
-**手动启动：**
-
-1. **使用docker-compose快速启动**
-   ```bash
-   cd docker
-   docker-compose up -d
-   ```
-   应用将在默认端口8901上运行，访问地址：http://localhost:8901
-
-2. **自定义端口启动**
-   ```bash
-   # 方法1：修改docker-compose.yml中的PORT环境变量
-   # 然后运行
-   cd docker
-   docker-compose up -d
-
-   # 方法2：命令行指定端口（例如使用8080端口）
-   cd docker
-   PORT=8080 docker-compose up -d
-   ```
-
-3. **手动构建和运行**
-   ```bash
-   # AMD64架构
-   docker build -f docker/Dockerfile.amd64 -t bookmarks:amd64 .
-   docker run -d -p 8901:8901 -v $(pwd)/data:/app/data bookmarks:amd64
-
-   # ARM64架构（如树莓派等）
-   docker build -f docker/Dockerfile.arm64 -t bookmarks:arm64 .
-   docker run -d -p 8901:8901 -v $(pwd)/data:/app/data bookmarks:arm64
-   ```
-
-4. **使用自定义端口运行**
-   ```bash
-   # 映射到8080端口
-   docker run -d -p 8080:8901 -v $(pwd)/data:/app/data bookmarks:amd64
-
-   # 映射到3000端口
-   docker run -d -p 3000:8901 -v $(pwd)/data:/app/data bookmarks:amd64
-   ```
-
-5. **停止和删除容器**
-   ```bash
-   cd docker
-   
-   # 停止容器
-   docker-compose down
-
-   # 停止并删除数据卷
-   docker-compose down -v
-   ```
-
-### Docker数据持久化
-
-应用的数据（SQLite数据库）默认存储在容器内的`/app/data`目录。为了防止数据丢失，建议使用Docker volume或绑定挂载：
-
-- **docker-compose方式**：已自动配置`../data:/app/data`挂载，数据会保存在宿主机的`./data`目录（相对于项目根目录）
-- **docker run方式**：使用`-v $(pwd)/data:/app/data`参数挂载
-
-### Docker常用命令
-
-```bash
-# 查看容器日志
-cd docker
-docker-compose logs -f bookmarks
-
-# 查看容器状态
-cd docker
-docker-compose ps
-
-# 重启容器
-cd docker
-docker-compose restart
-
-# 进入容器
-docker exec -it bookmarks sh
-
-# 查看容器健康状态
-docker inspect bookmarks | grep -A 10 Health
-```
-
-### 自定义配置
-
-启动时可以通过命令行参数自定义配置：
-
-#### 数据路径
-```bash
-go run main.go -dataUrl=/path/to/your/data/
-```
-
-#### 端口配置
-```bash
-go run main.go -port 3000
-```
-
-#### 组合配置
-```bash
-go run main.go -dataUrl=/path/to/data -port 8080
-```
-
-#### 查看所有选项
-```bash
-go run main.go -h
-```
-
-**可用参数：**
-- `-dataUrl`：数据存储路径（默认："./"）
-- `-port`：服务器监听端口（默认："8901"）
 
 ## 使用说明
 
@@ -391,18 +467,6 @@ curl -X POST http://localhost:8901/api/bookmarks \
   -d '{"title":"GitHub","url":"https://github.com","parent_id":1}'
 ```
 
-## 配置说明
-
-### 数据库配置
-- 数据库文件位置：可通过`-dataUrl`参数指定
-- 默认位置：当前目录下的`data.db`
-- 自动创建必要的表和索引
-
-### 服务器配置
-- 默认端口：8901
-- 支持静态文件服务
-- 内置CORS支持
-
 ## 目录结构
 
 ```
@@ -438,48 +502,6 @@ go run main.go
 - 可以打包成单文件可执行程序
 - 支持在任何支持Go的平台上运行
 - 数据文件可与程序分离，便于备份
-
-## 故障排除
-
-### 常见问题
-
-1. **端口被占用**
-   - 检查8901端口是否被其他程序占用
-   - 或修改代码中的端口配置
-   - Docker用户可以使用自定义端口：`docker run -p 8080:8901 ...`
-
-2. **数据库错误**
-   - 确保有写入权限
-   - 检查磁盘空间是否充足
-
-3. **网页元数据获取失败**
-   - 检查网络连接
-   - 某些网站可能限制爬虫访问
-
-4. **HTTPS站点访问失败**
-   - 应用支持自签名证书
-   - 内网HTTPS站点可正常访问
-
-5. **Docker容器无法启动**
-   - 检查Docker是否正常运行：`docker ps`
-   - 查看容器日志：`docker-compose logs -f bookmarks`
-   - 确保端口未被占用
-   - 检查数据目录权限
-
-6. **Docker数据丢失**
-   - 确保使用了volume挂载：`-v $(pwd)/data:/app/data`
-   - 检查宿主机data目录是否有数据
-   - 避免使用`docker-compose down -v`（会删除数据卷）
-
-7. **Docker健康检查失败**
-   - 等待容器完全启动（最多30秒）
-   - 检查容器日志：`docker-compose logs bookmarks`
-   - 确认应用正常运行
-
-### 日志查看
-- 启动时会显示服务器运行端口
-- 浏览器开发者工具查看前端错误
-- 服务器日志显示API请求和错误信息
 
 ## 许可证
 
@@ -558,19 +580,6 @@ go run main.go
 - 前端采用Vue.js 3，渲染性能优秀
 - 支持大量书签和文件夹的高效管理
 - 拖拽操作流畅，响应迅速
-
-## 备份和恢复
-
-### 备份数据
-1. 关闭应用程序
-2. 复制`data.db`文件到安全位置
-3. 完成备份
-
-### 恢复数据
-1. 关闭应用程序
-2. 将备份的`data.db`文件复制到应用程序目录
-3. 启动应用程序
-4. 数据将自动恢复
 
 ## 未来计划
 

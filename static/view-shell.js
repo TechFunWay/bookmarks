@@ -175,7 +175,7 @@
         selectFolder(id){this.selectedId=id;this.searchQuery=''},
         handleSearch(){},
         clearSearch(){this.searchQuery='';this.isSearching=false;this.searchResults=[]},
-        doSearch(){const q=this.searchQuery.toLowerCase().trim();if(!q){this.clearSearch();return};const all=[];const collect=nodes=>{for(const n of nodes){if(n.type==='bookmark')all.push(n);if(n.children)collect(n.children)}};collect(this.tree);this.searchResults=all.filter(b=>b.title.toLowerCase().includes(q)||(b.url||'').toLowerCase().includes(q));this.isSearching=true},
+        doSearch(){const q=this.searchQuery.toLowerCase().trim();if(!q){this.clearSearch();return};const all=[];const collect=nodes=>{for(const n of nodes){if(n.type==='bookmark')all.push(n);if(n.children)collect(n.children)}};collect(this.tree);this.searchResults=all.filter(b=>b.title.toLowerCase().includes(q)||(b.url||'').toLowerCase().includes(q)||(b.remark||'').toLowerCase().includes(q));this.isSearching=true},
         debouncedSearch(){if(this.searchTimer)clearTimeout(this.searchTimer);this.searchTimer=setTimeout(()=>this.doSearch(),300)},
         toggleTheme(){this.theme=this.theme==='dark'?'light':'dark';document.documentElement.className=this.theme;document.documentElement.setAttribute('data-theme',this.theme);localStorage.setItem('bookmark_theme',this.theme)},
         onImgError(e){e.target.style.display='none';e.target.parentElement.innerHTML='🌏'},

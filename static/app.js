@@ -227,6 +227,7 @@ const app = createApp({
           visible: false,
           type: "",
           parentId: null,
+          beforeId: null,
           nodeId: null,
           form: {
             title: "",
@@ -289,7 +290,7 @@ const app = createApp({
         },
         edgeImportMode: 'merge', // Edge导入模式：merge 或 replace
         edgeImportFileInput: null,
-        edgeImportParentId: null, // 导入Edge书签的父文件夹ID
+        edgeImportParentId: null, // 导入 HTML 书签的父文件夹ID
         edgeFolderSelectorVisible: false, // Edge导入文件夹选择器可见状态
         edgeImportFile: null, // 选中的Edge导入文件
         edgeConfirmImportVisible: false, // Edge导入确认对话框可见状态
@@ -494,6 +495,9 @@ const app = createApp({
         default:
           return "";
       }
+    },
+    modalSiblings() {
+      return this.getSiblings(this.modal.parentId);
     },
     ownUserId() {
       if (this.currentUser) return this.currentUser.id;
@@ -911,6 +915,7 @@ goToLogin() {
       // 如果是普通书签文件夹选择器
       if (this.bookmarkFolderSelectorVisible) {
         this.modal.parentId = this.selectedFolderId;
+        this.modal.beforeId = null;
         this.bookmarkFolderSelectorVisible = false;
       } 
       // 如果是导入文件夹选择器
@@ -1139,7 +1144,7 @@ goToLogin() {
         // 导出完成后，不自动关闭，等待用户手动关闭
         this.exportMenuVisible = false; // 关闭导出菜单
       } catch (error) {
-        console.error('导出Edge书签失败:', error);
+        console.error('导出 HTML 书签失败:', error);
         this.exportMessage = `导出失败: ${error.message}`;
         // 导出失败后，重置导出状态
         this.exporting = false;
@@ -1147,58 +1152,7 @@ goToLogin() {
       }
     },
     generateEdgeBookmarksHTML(nodes) {
-      // 生成Edge兼容的HTML格式书签，包含图标信息
-      const now = Math.floor(Date.now() / 1000);
-      let html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
-<!-- This is an automatically generated file.
-     It will be read and overwritten.
-     DO NOT EDIT! -->
-<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
-<TITLE>网址收藏夹</TITLE>
-<H1>网址收藏夹</H1>
-<DL><p>`;
-      
-      // 递归生成HTML内容
-      html += this.generateEdgeBookmarksHTMLRecursive(nodes, 0, now);
-      
-      html += `
-</DL><p>`;
-      return html;
-    },
-    generateEdgeBookmarksHTMLRecursive(nodes, level, now) {
-      // 递归生成书签HTML，包含图标信息
-      let html = '';
-      
-      for (const node of nodes) {
-        const indent = '  '.repeat(level);
-        
-        if (node.type === 'folder') {
-          // 文件夹
-          html += `
-${indent}<DT><H3 ADD_DATE="${now}" LAST_MODIFIED="0">${node.title}</H3>
-${indent}<DL><p>`;
-          
-          if (node.children && node.children.length > 0) {
-            html += this.generateEdgeBookmarksHTMLRecursive(node.children, level + 1, now);
-          }
-          
-          html += `
-${indent}</DL><p>`;
-        } else if (node.type === 'bookmark') {
-          // 书签
-          const href = node.url || '';
-          const title = node.title || '';
-          const favicon = node.favicon_url || '';
-          let iconAttr = '';
-          if (favicon) {
-            iconAttr = ` ICON="${favicon}"`;
-          }
-          html += `
-${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
-        }
-      }
-      
-      return html;
+      return BookmarksHTML.generate(nodes);
     },
     toggleExportMenu() {
       // 切换导出菜单的显示状态
@@ -1441,8 +1395,8 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
         try {
           const html = e.target.result;
           
-          // 发送导入Edge书签请求
-          const response = await fetch('/api/import-edge', {
+          // 发送导入浏览器 HTML 书签请求
+          const response = await fetch('/api/import-html', {
             method: 'POST',
             headers: this.getHeaders('application/json'),
             body: JSON.stringify({
@@ -1459,7 +1413,7 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
           
           // 导入成功，重新加载树结构
           await this.loadTree();
-          this.showToast('Edge书签导入成功', 'success');
+          this.showToast('HTML 书签导入成功', 'success');
           this.closeEdgeImportDialog();
           this.closeEdgeConfirmImportDialog();
           
@@ -1827,6 +1781,7 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
       this.modal.visible = true;
       this.modal.type = "add-folder";
       this.modal.parentId = parent ? parent.id : null;
+      this.modal.beforeId = null;
       this.modal.nodeId = null;
       this.modal.form.title = "";
       this.modal.form.url = "";
@@ -1840,6 +1795,7 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
       this.modal.visible = true;
       this.modal.type = "add-bookmark";
       this.modal.parentId = parent ? parent.id : null;
+      this.modal.beforeId = null;
       this.modal.nodeId = null;
       this.modal.form.title = "";
       this.modal.form.url = "";
@@ -1853,6 +1809,7 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
       this.modal.visible = true;
       this.modal.type = node.type === "folder" ? "edit-folder" : "edit-bookmark";
       this.modal.parentId = node.parent_id ?? null;
+      this.modal.beforeId = null;
       this.modal.nodeId = node.id;
       this.modal.form.title = node.title;
       this.modal.form.url = node.url || "";
@@ -1951,11 +1908,6 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
       this.selectedNodeId = data.id;
     },
     async createBookmark() {
-      // 验证是否选中了文件夹
-      if (!this.modal.parentId) {
-        throw new Error("请先选择一个文件夹");
-      }
-      
       const payload = {
         url: this.modal.form.url.trim(),
         title: this.modal.form.title.trim(),
@@ -1964,6 +1916,9 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
         remark: this.modal.form.remark.trim(),
         visibility: this.modal.form.visibility || "private",
       };
+      if (this.modal.beforeId !== null && this.modal.beforeId !== undefined) {
+        payload.before_id = this.modal.beforeId;
+      }
       const res = await fetch("/api/bookmarks", {
         method: "POST",
         headers: this.getHeaders("application/json"),
@@ -2283,9 +2238,19 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
       if (!node || node.type !== "bookmark") return;
       window.open("go/" + node.id, "_blank");
     },
+    openSupport() {
+      this.supportError = "";
+      try { if (this.version) BookmarksSupportStorage.markAutoPromptVersion(localStorage, this.version); } catch {}
+      this.supportModal.visible = true;
+    },
+    closeSupport() {
+      this.supportModal.visible = false;
+      try { if (this.version) BookmarksSupportStorage.markAutoPromptVersion(localStorage, this.version); } catch {}
+    },
     openAmountModal() {
       this.amountModal = { visible: true, amount: 0, custom: "" };
       this.supportError = "";
+      try { BookmarksSupportStorage.markSupported(localStorage, this.version || ''); } catch {}
     },
     closeAmountModal() {
       this.amountModal.visible = false;
@@ -2309,6 +2274,7 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
         this.showToast("感谢支持，已匿名上报 ❤", "success");
         this.closeAmountModal();
         this.supportModal.visible = false;
+        try { BookmarksSupportStorage.markSupported(localStorage, this.version || ''); } catch {}
       } catch (error) {
         this.supportError = error.message || "发送失败，请稍后再试";
       } finally {
@@ -2704,10 +2670,11 @@ ${indent}<DT><A HREF="${href}" ADD_DATE="${now}"${iconAttr}>${title}</A>`;
         // 收集所有书签
         const allBookmarks = this.bookmarkList;
         
-        // 过滤符合条件的书签（搜索标题和URL）
+        // 过滤符合条件的书签（搜索标题、网址和备注）
         this.searchResults = allBookmarks.filter(bookmark => 
           bookmark.title.toLowerCase().includes(query) || 
-          bookmark.url.toLowerCase().includes(query)
+          (bookmark.url || '').toLowerCase().includes(query) ||
+          (bookmark.remark || '').toLowerCase().includes(query)
         );
 
         // 更新搜索结果数量

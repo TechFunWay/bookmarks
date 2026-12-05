@@ -361,7 +361,6 @@
           let itemsHtml = '';
           for (const bm of items) {
             const title = highlight(bm.title, q);
-            const remark = bm.remark ? highlight(bm.remark, q) : '';
             const domain = escHtml(getDomain(bm.url));
             const favicon = bm.favicon_url
               ? `<img class="pb-item-favicon" src="${escHtml(bm.favicon_url)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
@@ -370,7 +369,6 @@
             itemsHtml += `<a class="pb-item" href="${escHtml(bm.url)}" target="_blank" rel="noopener noreferrer">
               ${favicon}
               <span class="pb-item-title">${title}</span>
-              ${remark ? `<span class="pb-item-remark">${remark}</span>` : ''}
               <span class="pb-item-domain">${domain}</span>
             </a>`;
           }
@@ -401,8 +399,7 @@
         const lower = q.toLowerCase();
         filtered = filtered.filter(b =>
           (b.title || '').toLowerCase().includes(lower) ||
-          (b.url || '').toLowerCase().includes(lower) ||
-          (b.remark || '').toLowerCase().includes(lower)
+          (b.url || '').toLowerCase().includes(lower)
         );
       }
       totalCount.textContent = `共 ${filtered.length} 个书签`;

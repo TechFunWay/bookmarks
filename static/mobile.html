@@ -8,8 +8,10 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/app-icons/icon-180.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <script src="/js/md5.js"></script>
+  <script src="/js/support-storage.js"></script>
   <script src="/js/icon-file.js"></script>
   <script src="/vue.global.prod.js"></script>
+  <script src="/js/bookmark-html.js"></script>
   <style>
     /* ============ CSS Variables ============ */
     :root {
@@ -762,7 +764,7 @@
           class="search-input-field"
           ref="searchInput"
           v-model="searchQuery"
-          placeholder="搜索收藏夹..."
+          placeholder="搜索标题、网址或备注..."
           @input="doSearch"
         />
         <button class="search-cancel-btn" @click="hideSearch">取消</button>
@@ -1146,6 +1148,15 @@
                 <span style="margin-left:auto;color:var(--text3)">›</span>
               </div>
             </div>
+            <div class="form-group" v-if="nodeModal.type === 'add-bookmark'">
+              <label class="form-label">添加位置</label>
+              <select class="form-input" v-model="nodeModal.beforeId">
+                <option :value="null">添加到末尾</option>
+                <option v-for="(item, index) in nodeModalSiblings" :key="item.id" :value="item.id">
+                  第 {{ index + 1 }} 项前：{{ item.title }}{{ item.type === 'folder' ? '（文件夹）' : '' }}
+                </option>
+              </select>
+            </div>
             <!-- URL (bookmark only) -->
             <div class="form-group" v-if="nodeModal.type.includes('bookmark')">
               <label class="form-label">网址</label>
@@ -1348,7 +1359,7 @@
                   <span class="settings-item-label">下载插件</span>
                   <span class="settings-item-value">›</span>
                 </div>
-                <div class="settings-item" @click="showAccountSheet=false; supportModal.visible=true">
+                <div class="settings-item" @click="showAccountSheet=false; openSupport()">
                   <span class="settings-item-icon">❤️</span>
                   <span class="settings-item-label">支持</span>
                   <span class="settings-item-value">›</span>
@@ -1406,7 +1417,7 @@
                   <span class="settings-item-label">下载插件</span>
                   <span class="settings-item-value">›</span>
                 </div>
-                <div class="settings-item" @click="showAccountSheet=false; supportModal.visible = true">
+                <div class="settings-item" @click="showAccountSheet=false; openSupport()">
                   <span class="settings-item-icon">❤️</span>
                   <span class="settings-item-label">支持</span>
                   <span class="settings-item-value">›</span>
@@ -1459,7 +1470,7 @@
                 <span class="settings-item-label">导入 / 导出</span>
                 <span class="settings-item-value">›</span>
               </div>
-              <div class="settings-item" @click="showSettingsSheet=false; supportModal.visible = true">
+              <div class="settings-item" @click="showSettingsSheet=false; openSupport()">
                 <span class="settings-item-icon">❤️</span>
                 <span class="settings-item-label">支持</span>
                 <span class="settings-item-value">›</span>
@@ -1552,11 +1563,11 @@
               </div>
               <div class="settings-item" @click="showImportExport=false; doExportEdge()">
                 <span class="settings-item-icon">🌐</span>
-                <span class="settings-item-label">导出 Edge HTML</span>
+                <span class="settings-item-label">导出 HTML 书签</span>
               </div>
               <div class="settings-item" @click="showImportExport=false; openImportDialog('edge')">
                 <span class="settings-item-icon">🔄</span>
-                <span class="settings-item-label">导入 Edge HTML</span>
+                <span class="settings-item-label">导入 HTML 书签</span>
               </div>
             </div>
           </div>
@@ -1571,7 +1582,7 @@
       <transition name="slide-up">
         <div class="modal-sheet" @click.stop>
           <div class="modal-handle"></div>
-          <div class="modal-title">{{ importDialog.type === 'edge' ? '导入 Edge HTML' : '导入 JSON' }}</div>
+          <div class="modal-title">{{ importDialog.type === 'edge' ? '导入 HTML 书签' : '导入 JSON' }}</div>
           <div class="modal-body">
             <!-- target folder -->
             <div class="form-group">
@@ -1760,7 +1771,7 @@
 
   <!-- Hidden file inputs -->
   <input type="file" ref="jsonFileInput" accept=".json" style="display:none" @change="onJSONFileChange" />
-  <input type="file" ref="edgeFileInput" accept=".html" style="display:none" @change="onEdgeFileChange" />
+  <input type="file" ref="edgeFileInput" accept=".html,.htm" style="display:none" @change="onEdgeFileChange" />
 
   <!-- 下载插件弹窗 -->
   <transition name="fade">
@@ -1773,22 +1784,17 @@
             <p style="margin:0 0 12px;color:var(--text3);font-size:14px;">
               安装插件后可将浏览器书签与本应用双向同步。
             </p>
-            <a
-              href="/downloads/edge-extension.zip"
-              download
-              style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:44px;border-radius:var(--radius-md);background:var(--primary);color:#fff;text-decoration:none;font-size:14px;font-weight:500;margin-bottom:16px;"
-            >
-              <span>⬇️</span><span>下载插件包（.zip）</span>
-            </a>
-            <div style="background:var(--surface2);border-radius:8px;padding:14px 16px;font-size:13px;line-height:1.8;color:var(--text);">
-              <b>安装步骤：</b>
-              <ol style="margin:6px 0 0 16px;padding:0;">
-                <li>下载并解压 <code>edge-extension.zip</code></li>
-                <li>打开 Edge 浏览器，访问 <code>edge://extensions/</code></li>
-                <li>开启右上角 <b>「开发者模式」</b></li>
-                <li>点击 <b>「加载已解压的扩展」</b>，选择解压后的文件夹</li>
-                <li>插件安装完成后，点击图标 → <b>「⚙️ 选项设置」</b> 配置服务器地址和 API Key</li>
-              </ol>
+            <div style="display:flex;gap:8px;margin-bottom:16px;">
+              <a href="/downloads/edge-extension.zip" download style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:40px;border-radius:var(--radius-md);background:var(--primary);color:#fff;text-decoration:none;font-size:13px;font-weight:500;">
+                <span>⬇️</span><span>Edge / Chrome</span>
+              </a>
+              <a href="/downloads/firefox-extension.zip" download style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:40px;border-radius:var(--radius-md);background:var(--surface2);color:var(--text);text-decoration:none;font-size:13px;font-weight:500;">
+                <span>⬇️</span><span>Firefox</span>
+              </a>
+            </div>
+            <div style="background:var(--surface2);border-radius:8px;padding:12px 14px;font-size:12px;line-height:1.65;color:var(--text);">
+              <b>Edge / Chrome：</b>解压 <code>edge-extension.zip</code>，打开扩展管理页并开启<b>开发者模式</b>，再点<b>加载已解压的扩展</b>。<br>
+              <b>Firefox 140+：</b>解压 <code>firefox-extension.zip</code>，打开 <code>about:debugging#/runtime/this-firefox</code>，临时载入 <code>manifest.json</code>。重启后失效，正式安装需签名 XPI。
             </div>
           </div>
         </div>
@@ -1798,7 +1804,7 @@
 
   <!-- 支持弹窗：精简为一屏展示，与其他应用统一 -->
   <transition name="fade">
-    <div v-if="supportModal.visible" class="modal-backdrop" @click="supportModal.visible = false">
+    <div v-if="supportModal.visible" class="modal-backdrop" @click="closeSupport()">
       <transition name="slide-up">
         <div class="modal-sheet" @click.stop>
           <div class="modal-handle"></div>
@@ -1809,7 +1815,7 @@
             <span style="display:block;margin-top:4px;font-size:11px;color:var(--text3);">微信扫码赞赏</span>
             <p v-if="supportError" style="margin:8px 0 0;font-size:12px;color:#e5484d;">{{ supportError }}</p>
             <div style="display:flex;gap:10px;margin-top:14px;">
-              <button class="modal-btn secondary" style="flex:1;" @click="supportModal.visible = false">暂不支持</button>
+              <button class="modal-btn secondary" style="flex:1;" @click="closeSupport()">暂不支持</button>
               <button class="modal-btn primary" style="flex:1;" :disabled="supportSending" @click="openAmountModal">{{ supportSending ? '发送中…' : '已支持' }}</button>
             </div>
           </div>
@@ -1879,6 +1885,7 @@ document.addEventListener('DOMContentLoaded', () => {
           type: '',    // add-folder | add-bookmark | edit-folder | edit-bookmark
           nodeId: null,
           parentId: null,
+          beforeId: null,
           form: { title: '', url: '', favicon_url: '', remark: '', visibility: 'private' }
         },
         metaLoading: false,
@@ -1916,6 +1923,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Background settings
         backgroundModal: { visible: false },
         supportModal: { visible: false },
+        version: '',
         supportSending: false,
         supportError: '',
         amountModal: { visible: false, amount: 0, custom: '' },
@@ -1992,6 +2000,11 @@ document.addEventListener('DOMContentLoaded', () => {
           default: return '';
         }
       },
+      nodeModalSiblings() {
+        if (!this.nodeModal.parentId) return this.tree;
+        const parent = this.findNodeById(this.nodeModal.parentId, this.tree);
+        return parent && parent.children ? parent.children : [];
+      },
       specialFolderVisible() { return true; },
       ownUserId() {
         if (this.currentUser) return this.currentUser.id;
@@ -2010,6 +2023,7 @@ document.addEventListener('DOMContentLoaded', () => {
       this.checkAuth();
       this.loadTree();
       this.loadConfig();
+      this.loadVersion();
       window.addEventListener('resize', this.hideCtx);
     },
     beforeUnmount() {
@@ -2017,6 +2031,17 @@ document.addEventListener('DOMContentLoaded', () => {
     },
 
     methods: {
+      async loadVersion() {
+        try {
+          const r = await fetch('/api/version');
+          const d = await r.json();
+          this.version = d.version || '';
+        } catch { /* 版本接口失败不影响使用 */ }
+      },
+      async markSupportPromptVersion() {
+        if (!this.version) await this.loadVersion();
+        try { if (this.version) BookmarksSupportStorage.markAutoPromptVersion(localStorage, this.version); } catch {}
+      },
       getHeaders(contentType) {
         const h = {};
         if (contentType) h['Content-Type'] = contentType;
@@ -2483,6 +2508,7 @@ document.addEventListener('DOMContentLoaded', () => {
         this.nodeModal = {
           visible: true, type: 'add-folder', nodeId: null,
           parentId: parentId ?? (this.currentPath.length > 0 ? this.currentPath[this.currentPath.length - 1] : null),
+          beforeId: null,
           form: { title: '', url: '', favicon_url: '', remark: '' }
         };
         this.metaError = '';
@@ -2491,6 +2517,7 @@ document.addEventListener('DOMContentLoaded', () => {
         this.nodeModal = {
           visible: true, type: 'add-bookmark', nodeId: null,
           parentId: parentId ?? (this.currentPath.length > 0 ? this.currentPath[this.currentPath.length - 1] : null),
+          beforeId: null,
           form: { title: '', url: '', favicon_url: '', remark: '', visibility: 'private' }
         };
         this.metaError = '';
@@ -2501,6 +2528,7 @@ document.addEventListener('DOMContentLoaded', () => {
           type: node.type === 'folder' ? 'edit-folder' : 'edit-bookmark',
           nodeId: node.id,
           parentId: node.parent_id ?? null,
+          beforeId: null,
           form: { title: node.title, url: node.url || '', favicon_url: node.favicon_url || '', remark: node.remark || '', visibility: node.visibility || 'private' }
         };
         this.metaError = '';
@@ -2519,10 +2547,11 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || '创建失败');
           } else if (m.type === 'add-bookmark') {
-            if (!m.parentId) throw new Error('请先选择文件夹');
+            const payload = { url: m.form.url.trim(), title: m.form.title.trim(), parent_id: m.parentId, favicon_url: m.form.favicon_url.trim() || undefined, remark: m.form.remark.trim() || undefined, visibility: m.form.visibility || 'private' };
+            if (m.beforeId !== null && m.beforeId !== undefined) payload.before_id = m.beforeId;
             const r = await fetch('/api/bookmarks', {
               method: 'POST', headers: this.getHeaders('application/json'),
-              body: JSON.stringify({ url: m.form.url.trim(), title: m.form.title.trim(), parent_id: m.parentId, favicon_url: m.form.favicon_url.trim() || undefined, remark: m.form.remark.trim() || undefined, visibility: m.form.visibility || 'private' })
+              body: JSON.stringify(payload)
             });
             if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || '添加失败');
           } else if (m.type === 'edit-folder') {
@@ -2582,9 +2611,19 @@ document.addEventListener('DOMContentLoaded', () => {
       },
       isIconUrl(s) { return !!s && (s.startsWith('http') || s.startsWith('/') || s.startsWith('data:')); },
       onIconPreviewError(e) { e.target.style.display = 'none'; },
+      openSupport() {
+        this.supportError = '';
+        void this.markSupportPromptVersion();
+        this.supportModal.visible = true;
+      },
+      closeSupport() {
+        this.supportModal.visible = false;
+        void this.markSupportPromptVersion();
+      },
       openAmountModal() {
         this.amountModal = { visible: true, amount: 0, custom: '' };
         this.supportError = '';
+        try { BookmarksSupportStorage.markSupported(localStorage, ''); } catch {}
       },
       closeAmountModal() {
         this.amountModal.visible = false;
@@ -2604,6 +2643,7 @@ document.addEventListener('DOMContentLoaded', () => {
           this.showToast('感谢支持，已匿名上报 ❤', 'success');
           this.closeAmountModal();
           this.supportModal.visible = false;
+          try { BookmarksSupportStorage.markSupported(localStorage, ''); } catch {}
         } catch(e) {
           this.supportError = e.message || '发送失败，请稍后再试';
         } finally {
@@ -2673,6 +2713,7 @@ document.addEventListener('DOMContentLoaded', () => {
       confirmFolderPick() {
         if (this.showFolderPickerFor === 'node') {
           this.nodeModal.parentId = this.folderPickerSelected;
+          this.nodeModal.beforeId = null;
         } else if (this.showFolderPickerFor === 'import') {
           this.importDialog.parentId = this.folderPickerSelected;
         }
@@ -2712,7 +2753,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!q) { this.searchResults = []; return; }
         this.searchResults = this.allBookmarks.filter(item =>
           item.title.toLowerCase().includes(q) ||
-          (item.url && item.url.toLowerCase().includes(q))
+          (item.url && item.url.toLowerCase().includes(q)) ||
+          (item.remark && item.remark.toLowerCase().includes(q))
         ).slice(0, 50);
       },
 
@@ -2888,7 +2930,7 @@ document.addEventListener('DOMContentLoaded', () => {
           try {
             const html = ev.target.result;
             this.showToast('正在导入...', 'info');
-            const r = await fetch('/api/import-edge', {
+            const r = await fetch('/api/import-html', {
               method: 'POST',
               headers: this.getHeaders('application/json'),
               body: JSON.stringify({ html, mode: mode || 'merge', parent_id: parentId || null })
@@ -2961,23 +3003,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       },
       _generateEdgeHTML(nodes) {
-        const now = Math.floor(Date.now() / 1000);
-        const recurse = (list, depth) => {
-          let s = '';
-          const indent = '  '.repeat(depth);
-          for (const n of list) {
-            if (n.type === 'folder') {
-              s += `\n${indent}<DT><H3 ADD_DATE="${now}" LAST_MODIFIED="0">${n.title || ''}</H3>\n${indent}<DL><p>`;
-              if (n.children && n.children.length) s += recurse(n.children, depth + 1);
-              s += `\n${indent}</DL><p>`;
-            } else if (n.type === 'bookmark') {
-              const iconAttr = n.favicon_url ? ` ICON="${n.favicon_url}"` : '';
-              s += `\n${indent}<DT><A HREF="${n.url || ''}" ADD_DATE="${now}"${iconAttr}>${n.title || ''}</A>`;
-            }
-          }
-          return s;
-        };
-        return `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<!-- This is an automatically generated file.\n     It will be read and overwritten.\n     DO NOT EDIT! -->\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>网址收藏夹</TITLE>\n<H1>网址收藏夹</H1>\n<DL><p>${recurse(nodes, 1)}\n</DL><p>`;
+        return BookmarksHTML.generate(nodes);
       },
 
       // ============ Confirm Dialog ============

@@ -1,12 +1,12 @@
-# 书签同步助手 - Edge浏览器插件
+# 书签同步助手 - 浏览器插件
 
 ## 简介
 
-书签同步助手是一个Edge浏览器插件，用于将Edge浏览器的书签到同步到TechFunWay书签应用。支持自动同步和手动同步，可配置同步方向和同步间隔，实现真正的双向同步功能。
+书签同步助手是一个浏览器插件，用于将 Edge、Firefox 等浏览器的书签同步到 TechFunWay 书签应用。支持自动同步和手动同步，可配置同步方向和同步间隔，实现真正的双向同步功能。
 
 ## 功能特性
 
-- ✅ 自动同步Edge浏览器书签
+- ✅ 自动同步浏览器书签
 - ✅ 手动触发同步
 - ✅ **支持完整的双向同步**（浏览器 ↔ 后端）
 - ✅ **后端删除的书签会同步到浏览器**
@@ -36,6 +36,29 @@
 5. 点击"加载已解压的扩展"
 6. 选择插件所在的 `edge-extension` 目录
 7. 插件会自动安装并显示在扩展栏中
+
+### 方法三：Firefox 临时安装（开发或自用）
+
+1. 下载并解压插件包
+2. 打开 Firefox 140+，访问 `about:debugging#/runtime/this-firefox`
+3. 点击 **“Load Temporary Add-on”**
+4. 选择解压目录中的 `manifest.json`
+5. 插件会临时加载；**重启 Firefox 后需要重新加载**
+
+> 临时安装用于开发验证或短期自用。正式分发请使用下方说明生成签名包，或发布到 Firefox Add-ons（AMO）。
+
+### Firefox 签名与正式分发
+
+Firefox 正式版不能安装未签名扩展。开发完成后可安装 Mozilla 的 `web-ext` 工具：
+
+```bash
+npm install -g web-ext
+web-ext lint --source-dir edge-extension
+web-ext build --source-dir edge-extension --artifacts-dir release
+web-ext sign --source-dir edge-extension --artifacts-dir release
+```
+
+`web-ext build` 生成用于提交 AMO 的 zip；`web-ext sign` 需要 AMO 凭据并生成可安装的签名 XPI。发布到 AMO 时，`manifest.json` 中的 `browser_specific_settings.gecko.id` 必须保持稳定，升级时只递增 `version`。
 
 ## 配置方法
 
@@ -223,6 +246,10 @@ edge-extension/
 - **内存管理**：优化内存使用，避免内存泄漏
 
 ## 版本历史
+
+### v1.3.0
+- 适配 Firefox Manifest V3 后台脚本与 Promise API
+- 增加 Firefox 临时安装和签名分发说明
 
 ### v1.1.0
 - **实现完整的双向同步功能**

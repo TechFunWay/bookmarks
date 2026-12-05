@@ -1,3 +1,5 @@
+const extensionApi = globalThis.browser || globalThis.chrome;
+
 const elements = {
   syncStatus: document.getElementById('syncStatus'),
   statusMessage: document.getElementById('statusMessage'),
@@ -49,7 +51,7 @@ function getSelectedDevice(config) {
 
 async function loadConfig() {
   try {
-    const response = await chrome.runtime.sendMessage({ action: 'getConfig' });
+    const response = await extensionApi.runtime.sendMessage({ action: 'getConfig' });
     if (response && response.config) {
       currentConfig = response.config;
       populateDeviceSelect(currentConfig);
@@ -89,7 +91,7 @@ const MAX_STATUS_CHECKS = 120;
 
 async function loadSyncStatus() {
   try {
-    const response = await chrome.runtime.sendMessage({ action: 'getSyncStatus' });
+    const response = await extensionApi.runtime.sendMessage({ action: 'getSyncStatus' });
     if (response) {
       if (response.syncInProgress) {
         statusCheckCount++;
@@ -184,7 +186,7 @@ function bindEvents() {
     showStatus('syncing', '正在同步（浏览器→应用）...');
     startStatusCheck();
     try {
-      const response = await chrome.runtime.sendMessage({ action: 'sync', deviceId });
+      const response = await extensionApi.runtime.sendMessage({ action: 'sync', deviceId });
       if (response && response.status === 'error') {
         showStatus('error', `同步失败: ${response.error || '未知错误'}`);
         hideProgress();
@@ -207,7 +209,7 @@ function bindEvents() {
     showStatus('syncing', '正在同步（应用→浏览器）...');
     startStatusCheck();
     try {
-      const response = await chrome.runtime.sendMessage({ action: 'syncFromApp', deviceId });
+      const response = await extensionApi.runtime.sendMessage({ action: 'syncFromApp', deviceId });
       if (response && response.status === 'error') {
         showStatus('error', `同步失败: ${response.error || '未知错误'}`);
         hideProgress();
@@ -228,7 +230,7 @@ function bindEvents() {
     showStatus('syncing', '正在同步所有设备...');
     startStatusCheck();
     try {
-      const response = await chrome.runtime.sendMessage({ action: 'syncAllDevices' });
+      const response = await extensionApi.runtime.sendMessage({ action: 'syncAllDevices' });
       if (response && response.status === 'error') {
         showStatus('error', `同步失败: ${response.error || '未知错误'}`);
         hideProgress();

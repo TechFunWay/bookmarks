@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "【网址收藏夹】同步助手",
-  "version": "1.2.0",
-  "description": "同步Edge浏览器书签到【网址收藏夹】应用",
+  "version": "1.3.0",
+  "description": "同步浏览器书签到【网址收藏夹】应用",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -14,15 +14,25 @@
     "bookmarks",
     "storage",
     "tabs",
-    "alarms",
-    "windows"
+    "alarms"
   ],
   "host_permissions": [
     "http://localhost:8901/*",
     "https://*/*"
   ],
   "background": {
+    "scripts": ["background.js"],
     "service_worker": "background.js"
+  },
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "bookmarks-sync@techfunway.com",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["bookmarksInfo", "authenticationInfo"]
+      }
+    }
   },
   "action": {
     "default_icon": {
@@ -33,7 +43,6 @@
       "128": "icons/icon128.png"
     }
   },
-  "options_page": "options.html",
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true

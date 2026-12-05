@@ -145,7 +145,7 @@
     <h1>🌐 公开书签导航</h1>
     <p>发现和分享精选的网址资源</p>
     <div class="search-box">
-      <input type="text" v-model="searchQuery" placeholder="搜索书签标题或网址..." @input="debouncedSearch" />
+      <input type="text" v-model="searchQuery" placeholder="搜索标题、网址或备注..." @input="debouncedSearch" />
       <button @click="doSearch">🔍 搜索</button>
     </div>
   </div>
@@ -336,7 +336,8 @@ const app = createApp({
       const all = this.collectBookmarks(this.tree);
       this.searchResults = all.filter(b =>
         b.title.toLowerCase().includes(q) ||
-        (b.url || '').toLowerCase().includes(q)
+        (b.url || '').toLowerCase().includes(q) ||
+        (b.remark || '').toLowerCase().includes(q)
       );
       this.isSearching = true;
     },

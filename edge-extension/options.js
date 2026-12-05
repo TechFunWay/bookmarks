@@ -1,3 +1,5 @@
+const extensionApi = globalThis.browser || globalThis.chrome;
+
 const elements = {
   deviceList: document.getElementById('deviceList'),
   addDeviceBtn: document.getElementById('addDeviceBtn'),
@@ -124,7 +126,7 @@ function renderDeviceList(devices) {
         return;
       }
       if (confirm('确定删除此设备？')) {
-        await chrome.runtime.sendMessage({ action: 'removeDevice', deviceId: btn.dataset.id });
+        await extensionApi.runtime.sendMessage({ action: 'removeDevice', deviceId: btn.dataset.id });
         await loadConfig();
       }
     });
@@ -262,9 +264,9 @@ async function saveDeviceForm() {
   const updates = { name, serverUrl, apiKey, enabled, e2a, a2e };
 
   if (editingDeviceId) {
-    await chrome.runtime.sendMessage({ action: 'updateDevice', deviceId: editingDeviceId, updates });
+    await extensionApi.runtime.sendMessage({ action: 'updateDevice', deviceId: editingDeviceId, updates });
   } else {
-    await chrome.runtime.sendMessage({
+    await extensionApi.runtime.sendMessage({
       action: 'addDevice',
       device: { id: 'device_' + Date.now(), ...updates }
     });
@@ -276,7 +278,7 @@ async function saveDeviceForm() {
 
 async function loadEdgeFolders(selectId, savedValue) {
   try {
-    const resp = await chrome.runtime.sendMessage({ action: 'getEdgeFolders' });
+    const resp = await extensionApi.runtime.sendMessage({ action: 'getEdgeFolders' });
     if (resp && resp.folders) {
       const select = document.getElementById(selectId);
       const prev = savedValue || select.value;
@@ -297,7 +299,7 @@ async function loadAppFolders(selectId, deviceId, savedValue) {
     // 使用当前表单中的 serverUrl 和 apiKey，实现编辑时实时加载目录
     const serverUrl = elements.deviceServerUrl.value.trim();
     const apiKey = elements.deviceApiKey.value.trim();
-    const resp = await chrome.runtime.sendMessage({
+    const resp = await extensionApi.runtime.sendMessage({
       action: 'getAppFolders',
       deviceId,
       serverUrl,
@@ -363,7 +365,7 @@ async function initialize() {
 
 async function loadConfig() {
   try {
-    const response = await chrome.runtime.sendMessage({ action: 'getConfig' });
+    const response = await extensionApi.runtime.sendMessage({ action: 'getConfig' });
     if (response && response.config) {
       currentConfig = response.config;
       renderDeviceList(currentConfig.devices || []);

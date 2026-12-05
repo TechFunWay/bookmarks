@@ -7,7 +7,64 @@
 
 ---
 
-## 📌 最新版本：v3.4.0
+## 📌 最新版本：v3.5.0
+
+> 本版本汇总自 v3.4.0 之后的全部功能与修复。
+
+### 🚀 快速开始
+
+**方式一：下载安装包**
+- 📥 [前往 GitHub Releases 下载 v3.5.0](https://github.com/TechFunWay/bookmarks/releases/tag/v3.5.0)
+- 📥 [前往 Gitee Releases 查看 v3.5.0](https://gitee.com/TechFunWay/bookmarks/releases/tag/v3.5.0)
+
+**方式二：Docker 一键部署**
+```bash
+docker pull techfunways/bookmarks:v3.5.0
+docker run -d --name bookmarks -p 8901:8901 -v ./data:/app/data techfunways/bookmarks:v3.5.0
+```
+
+### 📥 下载链接
+
+| 平台 | 架构 | 下载地址 |
+|------|------|----------|
+| Linux | amd64 | [bookmarks-v3.5.0-linux-amd64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.0/bookmarks-v3.5.0-linux-amd64.tar.gz) |
+| Linux | arm64 | [bookmarks-v3.5.0-linux-arm64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.0/bookmarks-v3.5.0-linux-arm64.tar.gz) |
+| macOS | amd64 | [bookmarks-v3.5.0-macos-amd64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.0/bookmarks-v3.5.0-macos-amd64.tar.gz) |
+| macOS | arm64 | [bookmarks-v3.5.0-macos-arm64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.0/bookmarks-v3.5.0-macos-arm64.tar.gz) |
+| Windows | amd64 | [bookmarks-v3.5.0-windows-amd64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.0/bookmarks-v3.5.0-windows-amd64.tar.gz) |
+| Windows | arm64 | [bookmarks-v3.5.0-windows-arm64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.0/bookmarks-v3.5.0-windows-arm64.tar.gz) |
+
+### ✨ 更新内容
+
+#### 新增功能
+
+- **通用 HTML 书签导入导出**：由 Edge 专用升级为浏览器通用的 Netscape HTML 格式，兼容 Edge、Chrome、Firefox、Brave；支持 `.html` / `.htm` 文件，保留文件夹层级、书签图标和自定义备注，旧 `/api/import-edge` 接口继续兼容。
+- **Firefox 同步扩展**：书签同步助手适配 Firefox 140+，新增 Firefox 插件下载入口、临时安装与签名分发说明；Edge / Chrome 121+ 继续可用。
+- **指定位置添加书签**：添加书签时可直接放入根目录，也可选择插入到当前文件夹中任意同级项目之前；桌面端和手机端均支持，非法位置或写入失败会自动回滚。
+- **Docker 可选自动更新**：新增默认关闭的 Watchtower `auto-update` 开关，可配置检查间隔和旧镜像清理，并明确 Docker Socket 挂载风险。
+
+#### 改进
+
+- **备注搜索**：桌面端和手机端搜索支持同时匹配标题、网址和自定义备注。
+- **JSON 导入**：保留书签和文件夹的公开/私有状态；遇到非法状态时返回明确错误，避免写入失败或误导入。
+- **安装文档**：README 新增零基础安装教程，覆盖 Windows、macOS、Linux、Docker、飞牛五种方式，并逐项解释启动参数、数据备份、升级与常见问题。
+- **插件下载引导**：下载弹窗区分 Edge/Chrome 与 Firefox，分别展示安装步骤和版本要求。
+
+#### 问题修复
+
+- **公开书签隐私**：公开书签接口不再返回书签备注，公开门户和公开列表同步停止展示备注，避免备注中的私密内容泄露。
+- **扩展下载缺失或过期**：调整扩展包生成与嵌入顺序，确保应用内 Edge/Chrome/Firefox 下载链接使用本次构建的插件，避免旧包或 404。
+- **HTML 特殊字符**：统一各端口 HTML 导出逻辑，正确转义标题、网址和图标中的特殊字符，减少导入其他浏览器时格式错乱。
+
+#### 体验优化
+
+- **手机登录页**：改用动态视口和绝对定位背景，移除移动端毛玻璃效果，调整输入字号与滚动方式，小屏登录更稳定。
+- **添加书签流程**：根目录添加不再强制先选择文件夹，添加位置默认“添加到末尾”，减少操作步骤。
+- **搜索提示**：桌面端和手机端搜索提示同步更新为“标题、网址或备注”，让可搜索范围更直观。
+
+---
+
+## v3.4.0
 
 > 本版本汇总自 v3.3.0 之后的全部功能与修复。
 
