@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "【网址收藏夹】同步助手",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "同步浏览器书签到【网址收藏夹】应用",
   "icons": {
     "16": "icons/icon16.png",
@@ -18,10 +18,11 @@
   ],
   "host_permissions": [
     "http://localhost:8901/*",
+    "http://*/*",
     "https://*/*"
   ],
   "background": {
-    "scripts": ["background.js"],
+    "scripts": ["sync-utils.js", "background.js"],
     "service_worker": "background.js"
   },
   "minimum_chrome_version": "121",

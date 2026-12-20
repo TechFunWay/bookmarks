@@ -5,10 +5,41 @@ PID_FILE="${TRIM_PKGVAR}/app.pid"
 APP_DIR="${TRIM_APPDEST}"
 
 # write the command to start your program here
-CMD="cd ${APP_DIR}/server/ && ${APP_DIR}/server/bookmarks -port=${wizard_app_port} -dataUrl=${TRIM_PKGVAR}/ -deviceType=fnos -fnos-app -gateway-prefix=/app/techfunway-bookmarks -gateway-socket=${APP_DIR}/app.sock"
+CMD="cd ${APP_DIR}/server/ && ${APP_DIR}/server/bookmarks -port=${wizard_app_port} -dataUrl=${TRIM_PKGVAR}/ -web-dir=${APP_DIR}/www -gateway-web-dir=${APP_DIR}/ui -deviceType=fnos -fnos-app -gateway-prefix=/app/techfunway-bookmarks -gateway-socket=${APP_DIR}/app.sock"
 
 log_msg() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> ${LOG_FILE}
+}
+
+health_ready() {
+    python3 - "http://127.0.0.1:${wizard_app_port}/api/health" <<'PYREADY'
+import json, sys, urllib.request
+try:
+    with urllib.request.urlopen(sys.argv[1], timeout=2) as response:
+        data = json.load(response)
+    ready = data.get("code") == 0 and data.get("status") == "ok"
+except Exception:
+    ready = False
+sys.exit(0 if ready else 1)
+PYREADY
+}
+
+wait_ready() {
+    local count=0
+    while [ $count -lt 60 ]; do
+        if health_ready; then
+            log_msg "Application is ready"
+            return 0
+        fi
+        if ! check_process "$(cat "${PID_FILE}" 2>/dev/null)"; then
+            log_msg "Application exited before becoming ready"
+            return 1
+        fi
+        sleep 1
+        count=$((count + 1))
+    done
+    log_msg "Application did not become ready within 60 seconds"
+    return 1
 }
 
 start_process() {
@@ -24,6 +55,10 @@ start_process() {
     printf "%s" "$!" > ${PID_FILE}
     # log_msg "CMD = ${CMD}"
     # log_msg "pid = $!"
+    if ! wait_ready; then
+        stop_process
+        return 1
+    fi
     return 0
 }
 
@@ -32,7 +67,7 @@ stop_process() {
 
     if [ -r "${PID_FILE}" ]; then
         pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
-
+        
         log_msg "pid=${pid}"
         if ! check_process "${pid}"; then
             # process not exist, delete pidfile
@@ -77,11 +112,12 @@ status() {
     if [ -f "${PID_FILE}" ]; then
         pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
         if check_process "${pid}"; then
-            return 0
+            health_ready
+            return $?
         else
-            # Process is not running but pidfile exists - clean it up
+            # 仅进程确实退出时清理 PID；启动中查询 status 不能删掉 PID。
             rm -f "${PID_FILE}"
-        fi
+        fi    
     fi
 
     return 1
@@ -91,16 +127,18 @@ case $1 in
 start)
     # run start command. exit 0 if success, exit 1 if failed
     start_process
+        exit $?
     ;;
 stop)
     # run stop command. exit 0 if success, exit 1 if failed
     stop_process
+        exit $?
     ;;
 status)
     # check application status command. exit 0 if running, exit 3 if not running
-    if status; then
+    if status; then 
         exit 0
-    else
+    else 
         exit 3
     fi
     ;;

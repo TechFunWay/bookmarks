@@ -247,6 +247,12 @@ edge-extension/
 
 ## 版本历史
 
+### v1.3.1
+- 服务器地址省略 `http://`（如 `localhost:8901`）时自动补全，并在保存时校验只支持 `http://` / `https://`；修复以前误通过校验后同步报 `Failed to fetch` 的问题。
+- 同步失败时给出可操作的排查提示（地址、端口、协议、服务状态、API Key），不再吞掉真实的网络/HTTP 错误或静默返回空列表。
+- 设置页新增「测试连接」；浏览器→应用同步改为每批 100 条并显示真实进度，网络失败与服务器 5xx 自动重试一次。
+- 服务端修复 SQLite 连接参数未生效（busy_timeout=0、未开 WAL）导致的并发 `database is locked`。
+
 ### v1.3.0
 - 适配 Firefox Manifest V3 后台脚本与 Promise API
 - 增加 Firefox 临时安装和签名分发说明

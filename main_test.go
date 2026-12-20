@@ -44,7 +44,61 @@ func testDBName(t *testing.T) string {
 	// modernc.org/sqlite builds emit for shared in-memory caches.
 	path := filepath.Join(os.TempDir(),
 		fmt.Sprintf("bookmarks_test_%s_%d.db", t.Name(), time.Now().UnixNano()))
-	return fmt.Sprintf("file:%s?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000", path)
+	return fmt.Sprintf("file:%s%s", path, sqliteDSNParams)
+}
+
+// 回归：modernc.org/sqlite 只认 _pragma(...) 写法。原来 go-sqlite3 风格的连接参数
+// 会被静默忽略（busy_timeout=0、journal_mode=delete），并发同步/抓图标就 database is locked。
+func TestSQLiteDSNPragmasTakeEffect(t *testing.T) {
+	dsn := testDBName(t)
+	dbPath := strings.TrimPrefix(strings.TrimSuffix(dsn, sqliteDSNParams), "file:")
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	defer func() {
+		_ = os.Remove(dbPath)
+		_ = os.Remove(dbPath + "-wal")
+		_ = os.Remove(dbPath + "-shm")
+	}()
+	db.SetMaxOpenConns(4)
+	conns := make([]*sql.Conn, 0, 4)
+	for i := 0; i < 4; i++ {
+		conn, err := db.Conn(context.Background())
+		if err != nil {
+			t.Fatalf("acquire conn %d: %v", i, err)
+		}
+		conns = append(conns, conn)
+	}
+	defer func() {
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	}()
+	for i, conn := range conns {
+		var busyTimeout int
+		if err := conn.QueryRowContext(context.Background(), "PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
+			t.Fatalf("conn %d busy_timeout: %v", i, err)
+		}
+		if busyTimeout != 5000 {
+			t.Fatalf("conn %d busy_timeout = %d, want 5000", i, busyTimeout)
+		}
+		var journalMode string
+		if err := conn.QueryRowContext(context.Background(), "PRAGMA journal_mode").Scan(&journalMode); err != nil {
+			t.Fatalf("conn %d journal_mode: %v", i, err)
+		}
+		if !strings.EqualFold(journalMode, "wal") {
+			t.Fatalf("conn %d journal_mode = %q, want wal", i, journalMode)
+		}
+		var foreignKeys int
+		if err := conn.QueryRowContext(context.Background(), "PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
+			t.Fatalf("conn %d foreign_keys: %v", i, err)
+		}
+		if foreignKeys != 1 {
+			t.Fatalf("conn %d foreign_keys = %d, want 1", i, foreignKeys)
+		}
+	}
 }
 
 // newTestServer wires up a *server backed by a fresh in-memory SQLite.
@@ -53,7 +107,7 @@ func testDBName(t *testing.T) string {
 func newTestServer(t *testing.T) (*server, *sql.DB) {
 	t.Helper()
 	dsn := testDBName(t)
-	dbPath := strings.TrimPrefix(strings.TrimSuffix(dsn, "?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000"), "file:")
+	dbPath := strings.TrimPrefix(strings.TrimSuffix(dsn, sqliteDSNParams), "file:")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		t.Fatalf("open in-memory sqlite: %v", err)
@@ -344,7 +398,7 @@ func TestFnOSLoginUIIsOnlyInjectedForGatewaySocket(t *testing.T) {
 
 func TestEnsureFnOSBindingSchemaMigratesExistingUsers(t *testing.T) {
 	dsn := testDBName(t)
-	dbPath := strings.TrimPrefix(strings.TrimSuffix(dsn, "?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000"), "file:")
+	dbPath := strings.TrimPrefix(strings.TrimSuffix(dsn, sqliteDSNParams), "file:")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)

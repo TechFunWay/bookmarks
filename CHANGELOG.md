@@ -7,7 +7,62 @@
 
 ---
 
-## 📌 最新版本：v3.5.0
+## 📌 最新版本：v3.5.1
+
+> 本版本汇总自 v3.5.0 之后的全部功能与修复。
+
+### 🚀 快速开始
+
+**方式一：下载安装包**
+- 📥 [前往 GitHub Releases 下载 v3.5.1](https://github.com/TechFunWay/bookmarks/releases/tag/v3.5.1)
+- 📥 [前往 Gitee Releases 查看 v3.5.1](https://gitee.com/TechFunWay/bookmarks/releases/tag/v3.5.1)
+
+**方式二：Docker 一键部署**
+```bash
+docker pull techfunways/bookmarks:v3.5.1
+docker run -d --name bookmarks -p 8901:8901 -v ./data:/app/data techfunways/bookmarks:v3.5.1
+```
+
+### 📥 下载链接
+
+| 平台 | 架构 | 下载地址 |
+|------|------|----------|
+| Linux | amd64 | [bookmarks-v3.5.1-linux-amd64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.1/bookmarks-v3.5.1-linux-amd64.tar.gz) |
+| Linux | arm64 | [bookmarks-v3.5.1-linux-arm64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.1/bookmarks-v3.5.1-linux-arm64.tar.gz) |
+| macOS | amd64 | [bookmarks-v3.5.1-macos-amd64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.1/bookmarks-v3.5.1-macos-amd64.tar.gz) |
+| macOS | arm64 | [bookmarks-v3.5.1-macos-arm64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.1/bookmarks-v3.5.1-macos-arm64.tar.gz) |
+| Windows | amd64 | [bookmarks-v3.5.1-windows-amd64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.1/bookmarks-v3.5.1-windows-amd64.tar.gz) |
+| Windows | arm64 | [bookmarks-v3.5.1-windows-arm64.tar.gz](https://github.com/TechFunWay/bookmarks/releases/download/v3.5.1/bookmarks-v3.5.1-windows-arm64.tar.gz) |
+
+### ✨ 更新内容
+
+#### 新增功能
+
+- **飞牛直连与网关双入口**：飞牛版拆分为直连与网关两套独立入口，直连端口使用应用账号，网关入口使用飞牛身份，各自使用独立前端；直连端口不再暴露飞牛登录接口。
+- **同步助手「测试连接」**：浏览器扩展的设备设置里可先测试服务器地址与 API Key，显示应用版本与可读取的文件夹数量，不用保存后盲试。
+
+#### 改进
+
+- **大批量同步更稳**：浏览器到应用的同步改为每批 100 条书签（创建、更新、删除均分批），每批单独超时与重试；服务端自动去重，中途失败可重新同步续上。
+- **同步进度更真实**：按已处理的真实条数刷新进度，不再显示写死的百分比。
+- **同步错误能照着排查**：服务器地址、端口、协议、服务未启动、API Key 无效或服务器错误都有具体中文提示；地址漏写 `http://` 会自动补全。
+- **飞牛安装升级更可靠**：安装、升级与修改配置回调都会等待服务健康就绪后再返回，避免应用中心过早显示「打开」。
+
+#### 问题修复
+
+- **Chrome 扩展同步失败**：修复在扩展设置里填 `localhost:8901` 等省略协议的地址时被当成合法地址、同步却报 `Failed to fetch` 且一条书签都没同步的问题。
+- **SQLite 并发写入**：修复数据库连接参数（WAL、忙等超时）实际未生效导致的 `database is locked`，大量书签同步与后台图标抓取同时进行时更稳定。
+- **重复书签映射错位**：修复同目录同网址重复、部分创建被服务端跳过时，扩展记录的云端书签 ID 可能对错号的问题。
+- **飞牛升级回调路径**：修复飞牛版升级提示「执行脚本出错」的问题。
+
+#### 体验优化
+
+- **服务器地址填写引导**：桌面端与手机端的插件下载弹窗补充服务器地址怎么填的说明，避免误填 `localhost` 或漏写协议。
+- **扩展更兼容局域网地址**：扩展增加对 http 地址的访问权限，自建局域网地址也能正常同步。
+
+---
+
+## v3.5.0
 
 > 本版本汇总自 v3.4.0 之后的全部功能与修复。
 

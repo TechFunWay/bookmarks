@@ -93,55 +93,10 @@ else
     bash scripts/build-fnpack.sh
 fi
 
-# ── 生成版本化 docker-compose（镜像 tag 锁定当前版本）──
-cat > "${OUTDIR}/docker-compose-v${VERSION}.yml" << COMPOSE_EOF
-version: '3.8'
-
-services:
-  bookmarks:
-    image: techfunways/bookmarks:v${VERSION}
-    container_name: bookmarks
-    restart: unless-stopped
-    ports:
-      - "8901:8901"
-    volumes:
-      - ./data:/app/data
-    environment:
-      - TZ=Asia/Shanghai
-    command: ["/app/bookmarks", "-deviceType=docker"]
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8901"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    labels:
-      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update
-    networks:
-      - bookmarks-network
-
-  # 自动更新（可选，默认关闭）：设置 COMPOSE_PROFILES=auto-update 后启用。
-  # 注意：挂载 docker.sock 等于把 Docker 宿主机的 root 级控制权交给 Watchtower。
-  watchtower:
-    image: nickfedor/watchtower:latest
-    container_name: bookmarks-watchtower
-    restart: unless-stopped
-    profiles: ["auto-update"]
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - WATCHTOWER_CLEANUP=\${WATCHTOWER_CLEANUP:-true}
-      - WATCHTOWER_POLL_INTERVAL=\${WATCHTOWER_POLL_INTERVAL:-86400}
-      - WATCHTOWER_SCOPE=bookmarks-auto-update
-    labels:
-      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update
-    networks:
-      - bookmarks-network
-
-networks:
-  bookmarks-network:
-    driver: bridge
-COMPOSE_EOF
+# ── 生成版本化 docker-compose：同一份逐字段注释模板，只把 bookmarks 镜像 tag 钉到本版本 ──
+# docker-compose.yaml 是唯一模板：改注释只需改一处，两个发行 compose 结构与说明完全一致。
+sed -e "s#techfunways/bookmarks:latest#techfunways/bookmarks:v${VERSION}#" \
+  docker-compose.yaml > "${OUTDIR}/docker-compose-v${VERSION}.yml"
 cp docker-compose.yaml "${OUTDIR}/docker-compose.latest.yml"
 cp CHANGELOG.md "${OUTDIR}/CHANGELOG.md"
 cp .env.example "${OUTDIR}/.env.example"

@@ -1,46 +1,64 @@
-version: '3.8'
+# 网址收藏夹 Docker 编排（零基础照做）
+#
+# 第一次用，按下面步骤：
+#   1. 确认已安装 Docker（Docker Desktop、OrbStack 或 Linux 上的 Docker Engine）。
+#   2. 在本文件所在目录拉镜像：docker compose pull
+#   3. 启动：docker compose up -d
+#   4. 浏览器打开 http://<这台机器的局域网IP>:8901（首次打开按页面提示设置管理员账号）。
+#   5. 看状态：docker compose ps；看日志：docker compose logs -f --tail 100
+#
+# 常见问题：
+#   - 端口 8901 被占用：把 ports 里的 "8901:8901" 左边改成别的宿主机端口（如 "8902:8901"），保存后重新 docker compose up -d。
+#   - 拉镜像失败：确认能访问 Docker Hub，或给 Docker 配置可用的镜像加速后再 pull。
+#   - 数据放哪：默认是同级 ./data 文件夹（首次 up 自动创建），里面是数据库、图标和日志；
+#     升级、重启、改端口都不要删。彻底清空重装先 docker compose down，再手动删除 ./data 文件夹；
+#     docker compose down -v 不会删除这个绑定目录。
+#   - 旧版若用命名卷保存数据：先把旧卷内容复制到 ./data 再 up -d，否则看不到旧数据（旧卷仍保留）。
+#     示例：docker volume create bookmarks-old && docker run --rm -v bookmarks-old:/from -v "$PWD/data":/to alpine sh -c 'cd /from && tar cf - . | (cd /to && tar xf -)'
+#   - 本文件使用 latest 标签；想固定版本请改用发布目录里的 docker-compose.v<版本>.yml（镜像 tag 已钉死）。
 
+version: '3.8' # Compose 文件语法版本；新版 docker compose 会提示已过时，但不影响启动。
 services:
-  bookmarks:
-    image: techfunways/bookmarks:latest
-    container_name: bookmarks
-    restart: unless-stopped
+  bookmarks: # 服务名，compose 内唯一，不用改。
+    image: techfunways/bookmarks:latest # 镜像名:标签；latest 跟随最新版；固定版本请用 docker-compose.v<版本>.yml。
+    container_name: bookmarks # 固定容器名；方便 docker logs bookmarks / docker stop bookmarks。
+    restart: unless-stopped # 自动重启策略：异常退出或重启机器后自动拉起，手动停的不自动拉起。
     ports:
-      - "8901:8901"
+      - "8901:8901" # 端口映射「宿主机:容器内」；左边 8901 被占用时只改左边（如 8902:8901），右边不能改。
     volumes:
-      - ./data:/app/data
+      - ./data:/app/data # 数据目录绑定：左边 ./data 是同级文件夹（首次自动创建），右边 /app/data 是程序固定路径；不要删。
     environment:
-      - TZ=Asia/Shanghai
-    command: ["/app/bookmarks", "-deviceType=docker"]
+      - TZ=Asia/Shanghai # 时区；影响日志时间，默认上海，通常不改。
+    command: ["/app/bookmarks", "-deviceType=docker"] # 启动参数；-deviceType=docker 是部署形态标记，不要删或改成 fnos。
     labels:
-      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update
+      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update # Watchtower 分组；与 watchtower 的 scope 要保持一致才会跟随更新。
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8901"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8901"] # 健康检查命令；容器内访问自身首页，成功即健康。
+      interval: 30s # 每 30 秒检查一次。
+      timeout: 10s # 单次检查最多等 10 秒，超时算失败。
+      retries: 3 # 连续失败 3 次才把容器标记为不健康。
+      start_period: 40s # 启动后的 40 秒内失败不计入重试次数，给应用足够的启动时间。
     networks:
-      - bookmarks-network
+      - bookmarks-network # 加入下方定义的网络；容器之间通过服务名互访。
 
-  # 自动更新（可选，默认关闭）：在 .env 中设置 COMPOSE_PROFILES=auto-update 后启用。
-  # 注意：挂载 docker.sock 等于把 Docker 宿主机的 root 级控制权交给 Watchtower。
+  # 自动更新（可选，默认关闭）：在 .env 里设 COMPOSE_PROFILES=auto-update 后才启动。
+  # 注意：挂载 docker.sock 等于把 Docker 宿主机的 root 级控制权交给 Watchtower，确认风险再开。
   watchtower:
-    image: nickfedor/watchtower:latest
-    container_name: bookmarks-watchtower
-    restart: unless-stopped
-    profiles: ["auto-update"]
+    image: nickfedor/watchtower:latest # Watchtower 镜像；会检查并更新上面 scope 相同的 bookmarks 容器。
+    container_name: bookmarks-watchtower # 容器名，便于日志与停止。
+    restart: unless-stopped # 自动重启策略：异常退出后自动拉起。
+    profiles: ["auto-update"] # 只有设置 COMPOSE_PROFILES=auto-update 才启动；留空时这个服务不会运行。
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/run/docker.sock:/var/run/docker.sock # 把宿主机 Docker Socket 交给 Watchtower；这等于授予宿主 root 级控制权，确认风险再开。
     environment:
-      - WATCHTOWER_CLEANUP=${WATCHTOWER_CLEANUP:-true}
-      - WATCHTOWER_POLL_INTERVAL=${WATCHTOWER_POLL_INTERVAL:-86400}
-      - WATCHTOWER_SCOPE=bookmarks-auto-update
+      - WATCHTOWER_CLEANUP=${WATCHTOWER_CLEANUP:-true} # 更新后是否删除旧镜像；默认 true，改 false 会保留旧镜像占空间。
+      - WATCHTOWER_POLL_INTERVAL=${WATCHTOWER_POLL_INTERVAL:-86400} # 检查间隔（秒）；默认 86400 即每天一次，改小更频繁。
+      - WATCHTOWER_SCOPE=bookmarks-auto-update # 只处理同一 scope 的容器；必须与上面的 labels 保持一致。
     labels:
-      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update
+      - com.centurylinklabs.watchtower.scope=bookmarks-auto-update # 自身也归入 bookmarks-auto-update 分组。
     networks:
-      - bookmarks-network
+      - bookmarks-network # 与主服务同一网络。
 
 networks:
   bookmarks-network:
-    driver: bridge
+    driver: bridge # 默认桥接网络；容器之间按服务名互访。

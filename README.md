@@ -16,7 +16,7 @@
 >
 > **📥 下载地址**：[Gitee Releases](https://gitee.com/TechFunWay/bookmarks/releases) | [GitHub Releases](https://github.com/TechFunWay/bookmarks/releases)
 
-**最新版本：v3.5.0** - 通用 HTML 书签流转、Firefox 扩展、备注全域搜索与指定位置添加 | [查看详情](CHANGELOG.md) | [立即下载 (GitHub)](https://github.com/TechFunWay/bookmarks/releases/tag/v3.5.0)
+**最新版本：v3.5.1** - 飞牛双入口、Chrome 同步修复与大批量同步可靠性 | [查看详情](CHANGELOG.md) | [立即下载 (GitHub)](https://github.com/TechFunWay/bookmarks/releases/tag/v3.5.1)
 
 ---
 
@@ -183,7 +183,7 @@ Firefox 正式版不能安装未签名扩展：临时自用可在 `about:debuggi
    [Unit]
    Description=Bookmarks 书签收藏
    After=network.target
-
+   
    [Service]
    Type=simple
    WorkingDirectory=/opt/bookmarks
@@ -191,7 +191,7 @@ Firefox 正式版不能安装未签名扩展：临时自用可在 `about:debuggi
    Restart=always
    RestartSec=3
    User=bookmarks
-
+   
    [Install]
    WantedBy=multi-user.target
    ```
@@ -332,7 +332,7 @@ data/
 → 用应用自带的 `reset-password` 工具（见第 7 节）：`./reset-password -username admin -password 新密码`；Docker 里执行 `docker exec bookmarks /app/reset-password -username admin -password 新密码`。
 
 **⑤ 手机怎么访问**
-→ 手机和电脑连**同一个 WiFi**，在手机浏览器打开 `http://<电脑的局域网IP>:8901`，例如 `http://192.168.1.10:8901`。查本机 IP：Windows 命令行输入 `ipconfig` 找「IPv4 地址」；macOS / Linux 用 `ifconfig` 或 `ip addr`。
+→ 手机和电脑连**同一个 WiFi**，在手机浏览器打开 `http://<电脑的局域网IP>:8901`，例如 `http://192.0.2.10:8901`。查本机 IP：Windows 命令行输入 `ipconfig` 找「IPv4 地址」；macOS / Linux 用 `ifconfig` 或 `ip addr`。
 
 **⑥ 保存书签时抓不到标题 / 图标（内网 HTTPS 站点）**
 → 加 `-insecureTLS` 参数再启动（只对自签名证书的内网站点需要，公网别开）。也可能是该网站禁止爬虫，属正常。

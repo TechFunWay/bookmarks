@@ -2,4 +2,7 @@
 
 ### This script is called after the user change environment variables in application setting page.
 
-exit 0
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ -z "${TRIM_APPDEST:-}" ] || [ -z "${TRIM_PKGVAR:-}" ]; then exit 0; fi
+bash "${SCRIPT_DIR}/main" stop && bash "${SCRIPT_DIR}/main" start
+exit $?

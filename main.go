@@ -57,7 +57,7 @@ const (
 	nodeTypeBookmark = "bookmark"
 
 	// 应用版本
-	appVersion = "v3.5.0"
+	appVersion = "v3.5.1"
 
 	fnOSTicketTTL = 5 * time.Minute
 
@@ -65,6 +65,9 @@ const (
 	logModeDebug   = "debug"
 	logModeRelease = "release"
 	defaultLogMode = logModeRelease
+
+	// modernc.org/sqlite 的连接参数（go-sqlite3 风格的 _busy_timeout 无效）。
+	sqliteDSNParams = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
 )
 
 type versionCheckCache struct {
@@ -383,6 +386,8 @@ func main() {
 	fnOSApp := flag.Bool("fnos-app", false, "以飞牛 fnOS 统一网关应用模式运行")
 	gatewayPrefix := flag.String("gateway-prefix", "/app/techfunway-bookmarks", "飞牛统一网关应用前缀（仅 -fnos-app）")
 	gatewaySocket := flag.String("gateway-socket", "", "飞牛统一网关 Unix Socket 路径（仅 -fnos-app）")
+	webDir := flag.String("web-dir", "", "直连版前端目录（默认使用内嵌 static）")
+	gatewayWebDir := flag.String("gateway-web-dir", "", "飞牛网关版前端目录（默认与直连版相同）")
 	flag.Parse()
 
 	if !*disableStats && os.Getenv("DISABLE_STATS") == "" {
@@ -454,7 +459,10 @@ func main() {
 	// 迁移旧数据库：从 ./data.db 迁移到新路径并改名为 database.db
 	migrateOldDatabase(oldPath, dbPath, "data.db", "database.db")
 
-	db, err := sql.Open("sqlite", dbPath+"database.db?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL")
+	// modernc.org/sqlite 不识别 go-sqlite3 的 _busy_timeout 这类参数，原来那串设置
+	// 会被静默忽略（busy_timeout 实测为 0、journal_mode=delete），并发写入时立刻报
+	// database is locked。改用 modernc 的 _pragma 写法，让超时、WAL 和外键真正生效。
+	db, err := sql.Open("sqlite", dbPath+"database.db"+sqliteDSNParams)
 	if err != nil {
 		log.Fatalf("failed to open database: %v", err)
 	}
@@ -516,18 +524,31 @@ func main() {
 	}
 	defer logFile.Close()
 
+	directRouter := newRouter(s, logFile, false, "", iconPath, *webDir, *gatewayWebDir)
+	var gatewayRouter http.Handler
+	if *fnOSApp {
+		gatewayRouter = newRouter(s, logFile, true, *gatewayPrefix, iconPath, *webDir, *gatewayWebDir)
+	}
+	if err := serveHTTP(directRouter, gatewayRouter, *port, *fnOSApp, *gatewaySocket, *gatewayPrefix); err != nil {
+		log.Fatalf("server exited: %v", err)
+	}
+}
+
+func newRouter(s *server, logFile *os.File, fnOSApp bool, gatewayPrefix, iconPath, webDir, gatewayWebDir string) http.Handler {
 	r := chi.NewRouter()
 	// 使用自定义日志中间件而不是默认的middleware.Logger
 	r.Use(logger.LoggingMiddleware(logFile))
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.AllowContentType("application/json", "text/plain", "application/x-www-form-urlencoded"))
 	r.Use(corsMiddleware)
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
 
 	r.Route("/api", func(r chi.Router) {
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", s.handleRegister)
 			r.Post("/login", s.handleLogin)
-			if *fnOSApp {
+			if fnOSApp {
 				r.Post("/fnos/ticket", s.handleFnOSTicket)
 				r.Post("/fnos/login", s.handleFnOSLogin)
 				r.Post("/fnos/bind", s.handleFnOSBind)
@@ -571,6 +592,9 @@ func main() {
 		r.Get("/stats", s.tokenAuthMiddleware(s.handleUserStats))
 		r.Get("/metadata", s.handleMetadata)
 		r.Get("/version", s.handleGetVersion)
+		r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
+			respondJSON(w, http.StatusOK, map[string]any{"code": 0, "status": "ok"})
+		})
 		r.Get("/version/check", s.tokenAuthMiddleware(s.handleCheckVersion))
 		r.Post("/donate/support", s.tokenAuthMiddleware(s.handleDonateSupport))
 		r.Post("/folders", s.optionalAuthMiddleware(s.handleCreateFolder))
@@ -614,25 +638,22 @@ func main() {
 	})
 
 	// 使用嵌入的静态文件系统
-	staticFiles, err := fs.Sub(staticFS, "static")
-	if err != nil {
-		log.Fatalf("failed to create static filesystem: %v", err)
+	if !fnOSApp {
+		r.Handle("/fnos-entry.html", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }))
+	}
+	var staticFiles fs.FS
+	if fnOSApp && gatewayWebDir != "" {
+		staticFiles = os.DirFS(gatewayWebDir)
+	} else if webDir != "" {
+		staticFiles = os.DirFS(webDir)
+	} else {
+		var err error
+		staticFiles, err = fs.Sub(staticFS, "static")
+		if err != nil {
+			log.Fatalf("failed to create static filesystem: %v", err)
+		}
 	}
 	fileServer := fnOSStaticFileServer(staticFiles)
-	if *fnOSApp {
-		prefix := strings.TrimSuffix(*gatewayPrefix, "/")
-		if !strings.HasPrefix(prefix, "/app/") {
-			log.Fatalf("-gateway-prefix 必须以 /app/ 开头: %s", prefix)
-		}
-		r.Get(prefix, func(w http.ResponseWriter, req *http.Request) {
-			http.Redirect(w, req, prefix+"/", http.StatusTemporaryRedirect)
-		})
-		// 带前缀直达时 fnOSGatewayProxy 会剥掉前缀且上下文无前缀信息，
-		// 跳转页要自己在原始路径里识别，因此在前缀下再注册一份
-		r.Get(prefix+"/go/{id}", s.handleGoJump)
-		r.Get(prefix+"/go/{id}/manifest.webmanifest", s.handleGoManifest)
-		r.Handle(prefix+"/*", fnOSGatewayProxy(prefix, r))
-	}
 	// 桌面快捷方式跳转页：携带书签标题与图标（apple-touch-icon + manifest），
 	// 供手机浏览器“添加到主屏幕”时取用，然后进入目标网站
 	r.Get("/go/{id}", s.handleGoJump)
@@ -653,14 +674,7 @@ func main() {
 	iconFileServer := http.FileServer(http.Dir(iconPath))
 	r.Handle("/icons/*", http.StripPrefix("/icons", iconFileServer))
 
-	Debug("Bookmark server running on :%s", *port)
-	if *fnOSApp {
-		log.Printf("飞牛统一网关: %s", strings.TrimSuffix(*gatewayPrefix, "/"))
-		log.Printf("飞牛网关 Socket: %s", *gatewaySocket)
-	}
-	if err := serveHTTP(r, *port, *fnOSApp, *gatewaySocket); err != nil {
-		log.Fatalf("server exited: %v", err)
-	}
+	return r
 }
 
 func initializeDB(db *sql.DB) error {
@@ -771,6 +785,9 @@ func ensureFnOSBindingSchema(db *sql.DB) error {
 // rewrite root-relative assets and API calls for the iframe environment.
 func fnOSGatewayProxy(prefix string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == strings.TrimSuffix(prefix, "/") {
+			r.URL.Path = strings.TrimSuffix(prefix, "/") + "/"
+		}
 		ctx := r.Context()
 		// The application prefix is also reachable on the normal service port.
 		// Only the Unix-socket listener is the real fnOS gateway and may enable
@@ -829,14 +846,30 @@ func injectFnOSBootstrap(page, prefix string) string {
 	return bootstrap + page
 }
 
-func serveHTTP(handler http.Handler, port string, fnOSApp bool, gatewaySocket string) error {
+func stripGatewayHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for name := range r.Header {
+			if strings.HasPrefix(strings.ToLower(name), "x-trim-") {
+				delete(r.Header, name)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func serveHTTP(directHandler, gatewayHandler http.Handler, port string, fnOSApp bool, gatewaySocket, gatewayPrefix string) error {
 	tcpListener, err := net.Listen("tcp", ":"+port)
 	if err != nil {
 		return err
 	}
 	if !fnOSApp {
-		return (&http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}).Serve(tcpListener)
+		return (&http.Server{Handler: stripGatewayHeaders(directHandler), ReadHeaderTimeout: 5 * time.Second}).Serve(tcpListener)
 	}
+	if !strings.HasPrefix(strings.TrimSuffix(gatewayPrefix, "/"), "/app/") {
+		_ = tcpListener.Close()
+		return errors.New("-gateway-prefix 必须以 /app/ 开头")
+	}
+	gatewayHandler = fnOSGatewayProxy(gatewayPrefix, gatewayHandler)
 	if gatewaySocket == "" {
 		_ = tcpListener.Close()
 		return errors.New("-fnos-app requires -gateway-socket")
@@ -856,9 +889,9 @@ func serveHTTP(handler http.Handler, port string, fnOSApp bool, gatewaySocket st
 	}
 	defer os.Remove(gatewaySocket)
 
-	directServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	directServer := &http.Server{Handler: stripGatewayHeaders(directHandler), ReadHeaderTimeout: 5 * time.Second}
 	gatewayServer := &http.Server{
-		Handler:           handler,
+		Handler:           gatewayHandler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ConnContext: func(ctx context.Context, _ net.Conn) context.Context {
 			return context.WithValue(ctx, fnOSGatewayContextKey{}, true)

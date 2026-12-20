@@ -1,4 +1,5 @@
 const extensionApi = globalThis.browser || globalThis.chrome;
+if (typeof importScripts === 'function') importScripts('sync-utils.js');
 
 const DEFAULT_E2A = {
   enableAutoSync: false,
@@ -52,7 +53,8 @@ let syncProgress = {
 let progressWindowId = null;
 
 function normalizeUrl(url) {
-  return url.replace(/\/+$/, '');
+  // 缺协议时自动补 http://；并拒绝 localhost:8901 这类被浏览器当成协议的写法。
+  return SyncUtils.normalizeServerUrl(url);
 }
 
 function getEnabledDevices() {
@@ -281,6 +283,14 @@ async function loadConfig() {
       const migrated = migrateConfig(storedConfig.config);
       config = { ...DEFAULT_CONFIG, ...migrated };
       config.devices = config.devices.map(d => ensureDeviceDefaults({ ...d }));
+      config.devices.forEach(d => {
+        if (!d.serverUrl) return;
+        try {
+          d.serverUrl = normalizeUrl(d.serverUrl);
+        } catch (e) {
+          // 无效地址保留原样，等用户在设置页修正并看到明确的提示。
+        }
+      });
       await extensionApi.storage.local.set({ config });
       console.log('配置加载成功');
     } else {
@@ -436,11 +446,10 @@ async function syncBookmarks(deviceId) {
     }
 
     syncProgress.currentStep = '获取服务器数据...';
-    syncProgress.processed = Math.floor(syncProgress.total * 0.3);
+    syncProgress.processed = 0;
     sendProgressToWindow();
 
     syncProgress.currentStep = '执行同步...';
-    syncProgress.processed = Math.floor(syncProgress.total * 0.5);
     sendProgressToWindow();
 
     const syncResult = await syncToBackend(edgeBookmarks, device);
@@ -545,36 +554,83 @@ function convertToApiFormat(edgeBookmarks) {
   return result;
 }
 
-async function fetchServerBookmarks(device) {
-  try {
-    const response = await fetch(`${normalizeUrl(device.serverUrl)}/api/sync/bookmarks`, {
-      headers: { 'X-API-Key': device.apiKey }
-    });
-    if (!response.ok) {
-      throw new Error(`获取服务器书签失败: ${response.status}`);
+const API_REQUEST_TIMEOUT_MS = 25000;
+const API_RETRY_DELAY_MS = 600;
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function fetchErrorForUser(error, url) {
+  const wrapped = new Error(SyncUtils.describeFetchError(error, url));
+  wrapped.cause = error;
+  return wrapped;
+}
+
+// 统一的后端请求：超时、网络失败翻译成能照着排查的中文提示；
+// 网络错误与 5xx 自动重试一次。4xx（如 API Key 无效）立即失败。
+async function apiFetch(url, options = {}, action = '请求') {
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      if (!response.ok) {
+        let bodyText = '';
+        try { bodyText = await response.text(); } catch (e) { /* 忽略读取失败 */ }
+        const httpError = new Error(SyncUtils.describeHttpError(response.status, bodyText, action));
+        httpError.status = response.status;
+        if (response.status >= 500 && attempt === 0) {
+          lastError = httpError;
+          clearTimeout(timer);
+          await sleep(API_RETRY_DELAY_MS);
+          continue;
+        }
+        throw httpError;
+      }
+      clearTimeout(timer);
+      return response;
+    } catch (error) {
+      clearTimeout(timer);
+      if (error && error.status) throw error;
+      if (error && error.name === 'AbortError') throw fetchErrorForUser(error, url);
+      lastError = error;
+      if (attempt === 0) {
+        await sleep(API_RETRY_DELAY_MS);
+        continue;
+      }
+      throw fetchErrorForUser(error, url);
     }
-    const data = await response.json();
-    return data.bookmarks || [];
+  }
+  throw lastError;
+}
+
+async function readJsonResponse(response, action) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
   } catch (error) {
-    console.error('获取服务器书签失败:', error);
-    return [];
+    const spaceBeforeFailure = /[A-Za-z0-9]$/.test(action || '') ? ' ' : '';
+    throw new Error(action + spaceBeforeFailure + '失败：服务器返回的不是 JSON，请确认服务器地址填的是应用地址（不要带 /pc.html 等页面路径）');
   }
 }
 
+async function fetchServerBookmarks(device) {
+  const response = await apiFetch(normalizeUrl(device.serverUrl) + '/api/sync/bookmarks', {
+    headers: { 'X-API-Key': device.apiKey }
+  }, '获取服务器书签');
+  const data = await readJsonResponse(response, '获取服务器书签');
+  return data.bookmarks || [];
+}
+
 async function fetchServerFolders(device) {
-  try {
-    const response = await fetch(`${normalizeUrl(device.serverUrl)}/api/sync/folders`, {
-      headers: { 'X-API-Key': device.apiKey }
-    });
-    if (!response.ok) {
-      throw new Error(`获取服务器文件夹失败: ${response.status}`);
-    }
-    const data = await response.json();
-    return data.folders || [];
-  } catch (error) {
-    console.error('获取服务器文件夹失败:', error);
-    return [];
-  }
+  const response = await apiFetch(normalizeUrl(device.serverUrl) + '/api/sync/folders', {
+    headers: { 'X-API-Key': device.apiKey }
+  }, '获取服务器文件夹');
+  const data = await readJsonResponse(response, '获取服务器文件夹');
+  return data.folders || [];
 }
 
 function convertEdgeToSyncFormat(edgeBookmarks, targetParentId = null) {
@@ -705,22 +761,100 @@ function getFolderDepth(folder, allFolders) {
 }
 
 async function callBatchAPI(batchRequest, device) {
-  const response = await fetch(`${normalizeUrl(device.serverUrl)}/api/sync/batch`, {
+  const response = await apiFetch(normalizeUrl(device.serverUrl) + '/api/sync/batch', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-API-Key': device.apiKey
     },
     body: JSON.stringify(batchRequest)
-  });
+  }, '同步数据');
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`后端API错误: ${response.status}, ${errorText}`);
+  return await readJsonResponse(response, '同步数据');
+}
+
+const BOOKMARK_BATCH_SIZE = 100;
+
+function bookmarkMatchKey(bookmark) {
+  return [bookmark.parent_id == null ? '' : bookmark.parent_id, bookmark.title, bookmark.url].join('\u0000');
+}
+
+// 服务端遇到重复会跳过某条创建，result.created.bookmarks 不再和请求下标一一对应。
+// 根据 parent_id + title + url 精确配对，避免映射到错误的书签 id。
+function mapCreatedBookmarksToEdgeIds(requestBookmarks, createdBookmarks) {
+  const pendingByKey = new Map();
+  requestBookmarks.forEach(bookmark => {
+    if (!bookmark._edge_id) return;
+    const key = bookmarkMatchKey(bookmark);
+    if (!pendingByKey.has(key)) pendingByKey.set(key, []);
+    pendingByKey.get(key).push(bookmark._edge_id);
+  });
+  createdBookmarks.forEach(created => {
+    const queue = pendingByKey.get(bookmarkMatchKey(created));
+    const edgeId = queue && queue.length ? queue.shift() : null;
+    if (edgeId) setEdgeToServerId(edgeId, created.id, 'bookmark');
+  });
+}
+
+// 每批最多 100 条。581 条一次性提交时请求太大、进度又停在 50%；分批后
+// 每批单独计时/重试，也能按真实已处理条数刷新进度。
+async function executeBookmarkBatch(bookmarkBatchRequest, device) {
+  const result = {
+    created: { bookmarks: [] },
+    updated: { bookmarks: [] },
+    deleted: { bookmark_ids: [], folder_ids: [] },
+    errors: []
+  };
+  const createList = bookmarkBatchRequest.create?.bookmarks || [];
+  const updateList = bookmarkBatchRequest.update?.bookmarks || [];
+  const deleteIds = bookmarkBatchRequest.delete?.bookmark_ids || [];
+  let processed = 0;
+  const advance = (n) => {
+    processed += n;
+    syncProgress.processed = Math.max(0, Math.min(syncProgress.total, processed));
+    sendProgressToWindow();
+  };
+
+  for (let start = 0; start < createList.length; start += BOOKMARK_BATCH_SIZE) {
+    const chunk = createList.slice(start, start + BOOKMARK_BATCH_SIZE);
+    const chunkResult = await callBatchAPI({
+      create: { bookmarks: chunk, folders: [] },
+      update: { bookmarks: [], folders: [] },
+      delete: { bookmark_ids: [], folder_ids: [] }
+    }, device);
+    const created = chunkResult.created?.bookmarks || [];
+    mapCreatedBookmarksToEdgeIds(chunk, created);
+    result.created.bookmarks.push(...created);
+    result.errors.push(...(chunkResult.errors || []));
+    advance(chunk.length);
   }
 
-  return await response.json();
+  for (let start = 0; start < updateList.length; start += BOOKMARK_BATCH_SIZE) {
+    const chunk = updateList.slice(start, start + BOOKMARK_BATCH_SIZE);
+    const chunkResult = await callBatchAPI({
+      create: { bookmarks: [], folders: [] },
+      update: { bookmarks: chunk, folders: [] },
+      delete: { bookmark_ids: [], folder_ids: [] }
+    }, device);
+    result.updated.bookmarks.push(...(chunkResult.updated?.bookmarks || []));
+    result.errors.push(...(chunkResult.errors || []));
+    advance(chunk.length);
+  }
+
+  for (let start = 0; start < deleteIds.length; start += BOOKMARK_BATCH_SIZE) {
+    const chunk = deleteIds.slice(start, start + BOOKMARK_BATCH_SIZE);
+    const chunkResult = await callBatchAPI({
+      create: { bookmarks: [], folders: [] },
+      update: { bookmarks: [], folders: [] },
+      delete: { bookmark_ids: chunk, folder_ids: [] }
+    }, device);
+    result.deleted.bookmark_ids.push(...(chunkResult.deleted?.bookmark_ids || []));
+    result.errors.push(...(chunkResult.errors || []));
+  }
+
+  return result;
 }
+
 
 function collectDescendantFolderIds(parentId, allFolders) {
   const ids = new Set();
@@ -882,17 +1016,7 @@ async function syncToBackend(edgeBookmarks, device) {
       e2a.syncMode
     );
 
-    const bookmarkResult = await callBatchAPI(bookmarkBatchRequest, device);
-
-    const bookmarkCreateList = bookmarkBatchRequest.create.bookmarks;
-    bookmarkResult.created?.bookmarks?.forEach((bookmark, index) => {
-      if (index < bookmarkCreateList.length) {
-        const edgeId = bookmarkCreateList[index]._edge_id;
-        if (edgeId) {
-          setEdgeToServerId(edgeId, bookmark.id, 'bookmark');
-        }
-      }
-    });
+    const bookmarkResult = await executeBookmarkBatch(bookmarkBatchRequest, device);
 
     const result = {
       created: {
@@ -982,15 +1106,11 @@ async function getAppFolders(deviceId, tempServerUrl, tempApiKey) {
 
     if (!serverUrl || !apiKey) return [];
 
-    const response = await fetch(`${normalizeUrl(serverUrl)}/api/sync/folders`, {
+    const response = await apiFetch(normalizeUrl(serverUrl) + '/api/sync/folders', {
       headers: { 'X-API-Key': apiKey }
-    });
+    }, '获取应用文件夹');
 
-    if (!response.ok) {
-      throw new Error(`获取应用文件夹失败: ${response.status}`);
-    }
-
-    const data = await response.json();
+    const data = await readJsonResponse(response, '获取应用文件夹');
     const folders = data.folders || [];
 
     const folderMap = new Map();
@@ -1015,9 +1135,23 @@ async function getAppFolders(deviceId, tempServerUrl, tempApiKey) {
     }));
   } catch (error) {
     console.error('获取应用文件夹失败:', error);
-    return [];
+    throw error;
   }
 }
+
+// 设置页的「测试连接」：先确认能连上服务器，再确认 API Key 能读取同步目录。
+async function testConnection(serverUrl, apiKey) {
+  if (!apiKey) throw new Error('请输入 API Key');
+  const base = normalizeUrl(serverUrl);
+  const versionResp = await apiFetch(base + '/api/version', {}, '连接服务器');
+  const versionData = await readJsonResponse(versionResp, '连接服务器');
+  const folderResp = await apiFetch(base + '/api/sync/folders', {
+    headers: { 'X-API-Key': apiKey }
+  }, '验证 API Key');
+  const folderData = await readJsonResponse(folderResp, '验证 API Key');
+  return { ok: true, version: versionData.version || '', folders: (folderData.folders || []).length };
+}
+
 
 async function syncFromApp(deviceId) {
   if (!deviceId) {
@@ -1072,14 +1206,10 @@ async function syncFromApp(deviceId) {
       treeUrl += `?folder_id=${a2e.sourceFolderId}`;
     }
 
-    const treeResp = await fetch(treeUrl, {
+    const treeResp = await apiFetch(treeUrl, {
       headers: { 'X-API-Key': device.apiKey }
-    });
-    if (!treeResp.ok) {
-      const errText = await treeResp.text();
-      throw new Error(`拉取应用数据失败: ${treeResp.status} ${errText}`);
-    }
-    const treeData = await treeResp.json();
+    }, '拉取应用数据');
+    const treeData = await readJsonResponse(treeResp, '拉取应用数据');
     const appNodes = treeData.nodes || [];
     console.log('拉取到应用节点数:', appNodes.length);
 
@@ -1378,6 +1508,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ folders });
       }).catch(error => {
         sendResponse({ folders: [], error: error.message });
+      });
+      return true;
+    case 'testConnection':
+      testConnection(message.serverUrl, message.apiKey).then(result => {
+        sendResponse(result);
+      }).catch(error => {
+        sendResponse({ ok: false, error: error.message });
       });
       return true;
     case 'getEdgeFolders':

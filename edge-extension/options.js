@@ -13,6 +13,8 @@ const elements = {
   deviceServerUrl: document.getElementById('deviceServerUrl'),
   deviceApiKey: document.getElementById('deviceApiKey'),
   deviceEnabled: document.getElementById('deviceEnabled'),
+  testConnectionBtn: document.getElementById('testConnectionBtn'),
+  testConnectionResult: document.getElementById('testConnectionResult'),
   e2aEnableAutoSync: document.getElementById('e2aEnableAutoSync'),
   e2aSyncInterval: document.getElementById('e2aSyncInterval'),
   e2aSyncIntervalValue: document.getElementById('e2aSyncIntervalValue'),
@@ -72,6 +74,12 @@ function showStatus(type, message) {
   elements.statusMessage.textContent = message;
   elements.statusMessage.style.display = 'block';
   setTimeout(() => { elements.statusMessage.style.display = 'none'; }, 3000);
+}
+
+function setTestResult(message, ok) {
+  if (!elements.testConnectionResult) return;
+  elements.testConnectionResult.textContent = message || '';
+  elements.testConnectionResult.style.color = ok ? '#1b7f3a' : '#c62828';
 }
 
 function maskApiKey(key) {
@@ -135,6 +143,7 @@ function renderDeviceList(devices) {
 
 function openAddDeviceModal() {
   editingDeviceId = null;
+  setTestResult('', true);
   elements.modalTitle.textContent = '添加设备';
   elements.deviceName.value = '';
   elements.deviceServerUrl.value = '';
@@ -170,6 +179,7 @@ function openEditDeviceModal(deviceId) {
   const device = currentConfig.devices.find(d => d.id === deviceId);
   if (!device) return;
   editingDeviceId = deviceId;
+  setTestResult('', true);
   elements.modalTitle.textContent = '编辑设备';
   elements.deviceName.value = device.name;
   elements.deviceServerUrl.value = device.serverUrl;
@@ -213,11 +223,8 @@ async function saveDeviceForm() {
   const apiKey = elements.deviceApiKey.value.trim();
   const enabled = elements.deviceEnabled.checked;
 
-  serverUrl = serverUrl.replace(/\/+$/, '');
-
   if (!name) { showStatus('error', '请输入设备名称'); return; }
-  if (!serverUrl) { showStatus('error', '请输入服务器地址'); return; }
-  try { new URL(serverUrl); } catch { showStatus('error', '服务器地址格式错误'); return; }
+  try { serverUrl = SyncUtils.normalizeServerUrl(serverUrl); } catch (e) { setTestResult(e.message, false); showStatus('error', e.message); return; }
   if (!apiKey) { showStatus('error', '请输入 API Key'); return; }
 
   const e2aEdgeFolderMode = getRadioValue('e2aEdgeFolderMode');
@@ -263,13 +270,19 @@ async function saveDeviceForm() {
 
   const updates = { name, serverUrl, apiKey, enabled, e2a, a2e };
 
+  let response;
   if (editingDeviceId) {
-    await extensionApi.runtime.sendMessage({ action: 'updateDevice', deviceId: editingDeviceId, updates });
+    response = await extensionApi.runtime.sendMessage({ action: 'updateDevice', deviceId: editingDeviceId, updates });
   } else {
-    await extensionApi.runtime.sendMessage({
+    response = await extensionApi.runtime.sendMessage({
       action: 'addDevice',
       device: { id: 'device_' + Date.now(), ...updates }
     });
+  }
+  if (response && response.status === 'error') {
+    setTestResult(response.error || '保存失败', false);
+    showStatus('error', response.error || '保存失败');
+    return;
   }
 
   closeDeviceModal();
@@ -297,7 +310,10 @@ async function loadEdgeFolders(selectId, savedValue) {
 async function loadAppFolders(selectId, deviceId, savedValue) {
   try {
     // 使用当前表单中的 serverUrl 和 apiKey，实现编辑时实时加载目录
-    const serverUrl = elements.deviceServerUrl.value.trim();
+    let serverUrl;
+    try { serverUrl = SyncUtils.normalizeServerUrl(elements.deviceServerUrl.value); }
+    catch (e) { setTestResult(e.message, false); return; }
+    setTestResult('', true);
     const apiKey = elements.deviceApiKey.value.trim();
     const resp = await extensionApi.runtime.sendMessage({
       action: 'getAppFolders',
@@ -305,6 +321,7 @@ async function loadAppFolders(selectId, deviceId, savedValue) {
       serverUrl,
       apiKey
     });
+    if (resp && resp.error) { setTestResult(resp.error, false); return; }
     if (resp && resp.folders) {
       const select = document.getElementById(selectId);
       const prev = savedValue || select.value;
@@ -377,7 +394,32 @@ async function loadConfig() {
 }
 
 function bindEvents() {
-  elements.e2aSyncInterval.addEventListener('input', function() {
+  elements.testConnectionBtn.addEventListener('click', async () => {
+    let serverUrl;
+    try {
+      serverUrl = SyncUtils.normalizeServerUrl(elements.deviceServerUrl.value);
+      elements.deviceServerUrl.value = serverUrl;
+    } catch (e) { setTestResult(e.message, false); return; }
+    const apiKey = elements.deviceApiKey.value.trim();
+    if (!apiKey) { setTestResult('请输入 API Key', false); return; }
+    elements.testConnectionBtn.disabled = true;
+    setTestResult('正在连接...', true);
+    try {
+      const resp = await extensionApi.runtime.sendMessage({ action: 'testConnection', serverUrl, apiKey });
+      if (resp && resp.ok) {
+        setTestResult('连接成功：应用 ' + (resp.version || '未知版本') + '，可读取 ' + resp.folders + ' 个文件夹', true);
+      } else {
+        setTestResult((resp && resp.error) || '连接失败', false);
+      }
+    } catch (e) {
+      setTestResult('连接失败：' + e.message, false);
+    } finally {
+      elements.testConnectionBtn.disabled = false;
+    }
+  });
+
+
+ elements.e2aSyncInterval.addEventListener('input', function() {
     elements.e2aSyncIntervalValue.textContent = formatSyncInterval(this.value);
   });
   elements.a2eSyncInterval.addEventListener('input', function() {

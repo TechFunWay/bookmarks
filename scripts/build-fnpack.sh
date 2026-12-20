@@ -84,6 +84,11 @@ build_fnpack() {
     mkdir -p "$package_dir/app/server"
     cp "$binary_dir/bookmarks" "$binary_dir/reset-password" "$package_dir/app/server/"
     chmod +x "$package_dir/app/server/bookmarks" "$package_dir/app/server/reset-password"
+    # 同一份原始静态资源分别落到直连与网关目录；网关运行时注入前缀兼容层。
+    rm -rf "$package_dir/app/www"
+    mkdir -p "$package_dir/app/www"
+    cp -R static/. "$package_dir/app/www/"
+    cp -R static/. "$package_dir/app/ui/"
     sed -e "s/^version.*/version               = ${VERSION}/" \
         -e "s/^platform.*/platform              = ${platform}/" \
         "$package_dir/manifest" > "$package_dir/manifest.tmp"
