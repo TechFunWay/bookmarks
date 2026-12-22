@@ -379,6 +379,7 @@ func (s *server) handleDonateSupport(w http.ResponseWriter, r *http.Request) {
 func main() {
 	dataUrl := flag.String("dataUrl", "./data", "数据存储路径")
 	port := flag.String("port", "8901", "服务器监听端口")
+	host := flag.String("host", "", "直连监听地址：留空=本机回环+局域网 IPv4（不监听 IPv6 全地址）；0.0.0.0=全部地址（含 IPv6，公网可达）；127.0.0.1=仅本机（环境变量 HOST）")
 	logModeFlag := flag.String("logmode", defaultLogMode, "日志模式: debug 或 release")
 	deviceType := flag.String("deviceType", "", "设备类型")
 	insecureTLS := flag.Bool("insecureTLS", false, "抓取网页元数据时跳过TLS证书验证（用于内网自签名证书环境）")
@@ -389,6 +390,10 @@ func main() {
 	webDir := flag.String("web-dir", "", "直连版前端目录（默认使用内嵌 static）")
 	gatewayWebDir := flag.String("gateway-web-dir", "", "飞牛网关版前端目录（默认与直连版相同）")
 	flag.Parse()
+	listenHost := strings.TrimSpace(*host)
+	if envHost := strings.TrimSpace(os.Getenv("HOST")); envHost != "" {
+		listenHost = envHost
+	}
 
 	if !*disableStats && os.Getenv("DISABLE_STATS") == "" {
 		startStatsReporter("bookmarks", appVersion, *deviceType, *dataUrl)
@@ -529,7 +534,7 @@ func main() {
 	if *fnOSApp {
 		gatewayRouter = newRouter(s, logFile, true, *gatewayPrefix, iconPath, *webDir, *gatewayWebDir)
 	}
-	if err := serveHTTP(directRouter, gatewayRouter, *port, *fnOSApp, *gatewaySocket, *gatewayPrefix); err != nil {
+	if err := serveHTTP(directRouter, gatewayRouter, *port, listenHost, *fnOSApp, *gatewaySocket, *gatewayPrefix); err != nil {
 		log.Fatalf("server exited: %v", err)
 	}
 }
@@ -857,39 +862,136 @@ func stripGatewayHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func serveHTTP(directHandler, gatewayHandler http.Handler, port string, fnOSApp bool, gatewaySocket, gatewayPrefix string) error {
-	tcpListener, err := net.Listen("tcp", ":"+port)
+// defaultTCPListenHosts 返回默认直连端口允许监听的 IPv4 地址：本机回环 127.0.0.1 + 各网卡上的
+// 局域网 IPv4（RFC1918 私有地址、链路本地地址、100.64.0.0/10 运营商级共享地址）。
+// 飞牛应用中心审核指出：net.Listen("tcp", ":端口") 在 Linux 上会监听 IPv6 全地址 [::]:端口
+// （双栈），设备带公网 IPv6 时端口会直接暴露。默认只用 tcp4 绑具体地址，不监听任何 IPv6；
+// 需要全部地址（含 IPv6）时由用户显式传 -host 0.0.0.0，不能用 :: 来表达。
+func defaultTCPListenHosts() []string {
+	hosts := []string{"127.0.0.1"}
+	seen := map[string]bool{"127.0.0.1": true}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return hosts
+	}
+	for _, a := range addrs {
+		ipnet, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip4 := ipnet.IP.To4()
+		if ip4 == nil || !isLANIPv4(ip4) {
+			continue
+		}
+		s := ip4.String()
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		hosts = append(hosts, s)
+	}
+	sort.Strings(hosts[1:])
+	return hosts
+}
+
+// isLANIPv4 判断一个 IPv4 地址是否属于对局域网可见的范围：回环、私有地址、
+// 链路本地地址与 100.64.0.0/10（运营商级 NAT 共享地址）。公网 IPv4 不算，
+// 避免把直连端口暴露到公网地址上。
+func isLANIPv4(ip net.IP) bool {
+	ip4 := ip.To4()
+	if ip4 == nil {
+		return false
+	}
+	if ip4.IsLoopback() || ip4.IsPrivate() || ip4.IsLinkLocalUnicast() {
+		return true
+	}
+	return ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127
+}
+
+// listenDirectTCP 按审核口径建立直连监听：host 留空时只绑本机回环 + 局域网 IPv4；
+// 显式 host（如 0.0.0.0）走原来的 net.Listen("tcp", …)，由用户主动选择是否放开公网。
+func listenDirectTCP(host, port string) ([]net.Listener, error) {
+	var listeners []net.Listener
+	closeAll := func() {
+		for _, l := range listeners {
+			_ = l.Close()
+		}
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		for _, h := range defaultTCPListenHosts() {
+			addr := net.JoinHostPort(h, port)
+			l, err := net.Listen("tcp4", addr)
+			if err != nil {
+				closeAll()
+				return nil, fmt.Errorf("listen on %s: %w", addr, err)
+			}
+			listeners = append(listeners, l)
+		}
+		return listeners, nil
+	}
+	l, err := net.Listen("tcp", net.JoinHostPort(host, port))
+	if err != nil {
+		return nil, err
+	}
+	return []net.Listener{l}, nil
+}
+
+func serveHTTP(directHandler, gatewayHandler http.Handler, port, host string, fnOSApp bool, gatewaySocket, gatewayPrefix string) error {
+	tcpListeners, err := listenDirectTCP(host, port)
 	if err != nil {
 		return err
 	}
+	closeTCP := func() {
+		for _, l := range tcpListeners {
+			_ = l.Close()
+		}
+	}
 	if !fnOSApp {
-		return (&http.Server{Handler: stripGatewayHeaders(directHandler), ReadHeaderTimeout: 5 * time.Second}).Serve(tcpListener)
+		srv := &http.Server{Handler: stripGatewayHeaders(directHandler), ReadHeaderTimeout: 5 * time.Second}
+		errCh := make(chan error, len(tcpListeners))
+		for _, l := range tcpListeners {
+			l := l
+			go func() { errCh <- srv.Serve(l) }()
+		}
+		err = <-errCh
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
 	}
 	if !strings.HasPrefix(strings.TrimSuffix(gatewayPrefix, "/"), "/app/") {
-		_ = tcpListener.Close()
+		closeTCP()
 		return errors.New("-gateway-prefix 必须以 /app/ 开头")
 	}
 	gatewayHandler = fnOSGatewayProxy(gatewayPrefix, gatewayHandler)
 	if gatewaySocket == "" {
-		_ = tcpListener.Close()
+		closeTCP()
 		return errors.New("-fnos-app requires -gateway-socket")
 	}
 	if err := os.MkdirAll(filepath.Dir(gatewaySocket), 0755); err != nil {
-		_ = tcpListener.Close()
+		closeTCP()
 		return fmt.Errorf("创建网关 Socket 目录失败: %w", err)
 	}
 	if err := os.Remove(gatewaySocket); err != nil && !os.IsNotExist(err) {
-		_ = tcpListener.Close()
+		closeTCP()
 		return fmt.Errorf("删除旧网关 Socket 失败: %w", err)
 	}
 	unixListener, err := net.Listen("unix", gatewaySocket)
 	if err != nil {
-		_ = tcpListener.Close()
+		closeTCP()
 		return fmt.Errorf("监听飞牛网关 Socket 失败: %w", err)
 	}
 	defer os.Remove(gatewaySocket)
 
-	directServer := &http.Server{Handler: stripGatewayHeaders(directHandler), ReadHeaderTimeout: 5 * time.Second}
+	errorsCh := make(chan error, len(tcpListeners)+1)
+	directServers := make([]*http.Server, 0, len(tcpListeners))
+	for _, l := range tcpListeners {
+		l := l
+		srv := &http.Server{Handler: stripGatewayHeaders(directHandler), ReadHeaderTimeout: 5 * time.Second}
+		directServers = append(directServers, srv)
+		go func() { errorsCh <- srv.Serve(l) }()
+	}
 	gatewayServer := &http.Server{
 		Handler:           gatewayHandler,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -897,8 +999,6 @@ func serveHTTP(directHandler, gatewayHandler http.Handler, port string, fnOSApp 
 			return context.WithValue(ctx, fnOSGatewayContextKey{}, true)
 		},
 	}
-	errorsCh := make(chan error, 2)
-	go func() { errorsCh <- directServer.Serve(tcpListener) }()
 	go func() { errorsCh <- gatewayServer.Serve(unixListener) }()
 
 	quit := make(chan os.Signal, 1)
@@ -913,12 +1013,13 @@ func serveHTTP(directHandler, gatewayHandler http.Handler, port string, fnOSApp 
 	case <-quit:
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = directServer.Shutdown(ctx)
+		for _, srv := range directServers {
+			_ = srv.Shutdown(ctx)
+		}
 		_ = gatewayServer.Shutdown(ctx)
 		return nil
 	}
 }
-
 func (s *server) handleGetTree(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	nodes, err := s.loadTree(r.Context(), userID)

@@ -5,7 +5,10 @@ PID_FILE="${TRIM_PKGVAR}/app.pid"
 APP_DIR="${TRIM_APPDEST}"
 
 # write the command to start your program here
-CMD="cd ${APP_DIR}/server/ && ${APP_DIR}/server/bookmarks -port=${wizard_app_port} -dataUrl=${TRIM_PKGVAR}/ -web-dir=${APP_DIR}/www -gateway-web-dir=${APP_DIR}/ui -deviceType=fnos -fnos-app -gateway-prefix=/app/techfunway-bookmarks -gateway-socket=${APP_DIR}/app.sock"
+# wizard_host 留空时用安全默认（仅本机 + 局域网 IPv4）；用户显式填 0.0.0.0 才放开全部地址（含 IPv6）。
+HOST_ARG=""
+[ -n "${wizard_host:-}" ] && HOST_ARG="-host=${wizard_host}"
+CMD="cd ${APP_DIR}/server/ && ${APP_DIR}/server/bookmarks -port=${wizard_app_port} -dataUrl=${TRIM_PKGVAR}/ -web-dir=${APP_DIR}/www -gateway-web-dir=${APP_DIR}/ui -deviceType=fnos -fnos-app -gateway-prefix=/app/techfunway-bookmarks -gateway-socket=${APP_DIR}/app.sock ${HOST_ARG}"
 
 log_msg() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> ${LOG_FILE}

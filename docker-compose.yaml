@@ -33,7 +33,7 @@ services:
     labels:
       - com.centurylinklabs.watchtower.scope=bookmarks-auto-update # Watchtower 分组；与 watchtower 的 scope 要保持一致才会跟随更新。
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8901"] # 健康检查命令；容器内访问自身首页，成功即健康。
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8901"] # 健康检查命令；容器内访问自身首页，成功即健康。
       interval: 30s # 每 30 秒检查一次。
       timeout: 10s # 单次检查最多等 10 秒，超时算失败。
       retries: 3 # 连续失败 3 次才把容器标记为不健康。
